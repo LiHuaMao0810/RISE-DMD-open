@@ -1,0 +1,37 @@
+preset: sd35m_512
+seed: 42
+method: dmd
+run_name: dmd_warmup_4000
+output_dir: ${RISE_OUTPUT}
+expected_world_size: 8
+scheduler_shift: 3.0
+pretrained:
+  model: ${SD35_MODEL_PATH}
+data:
+  prompt_dataset: ${PICK_DATA}
+  prompt_type: text
+  max_samples: 25432
+sample:
+  num_steps: 4
+  validation_nfe:
+  - 1
+  - 4
+  trajectory_sampler: euler
+  group_size: 1
+  per_device_batch_size: 12
+  preview_initial: false
+train:
+  max_steps: 4000
+  groups_per_step: 1
+  student_update_ratio: 5
+  validation_every: 100
+  checkpoint_every: 500
+  record_step_health: false
+  logging_profile: minimal
+  record_compute_cost: true
+  run_step_origin: 0
+  refuse_nonempty_output: true
+student:
+  learning_rate: 2.0e-05
+fake_score:
+  learning_rate: 2.0e-05

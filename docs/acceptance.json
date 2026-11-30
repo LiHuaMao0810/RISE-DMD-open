@@ -1,0 +1,219 @@
+{
+  "dmd_trajectory_max_abs": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "dmd_png_equal": [
+    true,
+    true
+  ],
+  "ocr_trajectory_max_abs": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "ocr_png_equal": [
+    true,
+    true
+  ],
+  "runtime_all_eight_equal": true,
+  "schedulers_equal": true,
+  "resume_max_abs": {
+    "student": 1.1882511898875237e-06,
+    "fake_score": 6.103515625e-05,
+    "reward_fake": 0.0001220703125,
+    "reward_ema": 0.0001220703125
+  },
+  "runs": {
+    "warm": {
+      "steps": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "seconds": 115.08,
+      "allocated_gpu_hours": 0.2557333333333333,
+      "optimizer_steps": {
+        "student": [
+          1
+        ],
+        "fake_score": [
+          5
+        ]
+      },
+      "final_metrics": {
+        "student_grad_norm": 0.00026941983378492296,
+        "fake_score_grad_norm": 0.04443359375,
+        "student_updates": 1.0,
+        "fake_score_updates": 1.0
+      },
+      "all_scalar_metrics_finite": true
+    },
+    "pick2": {
+      "steps": [
+        4001,
+        4002
+      ],
+      "seconds": 99.67,
+      "allocated_gpu_hours": 0.2214888888888889,
+      "optimizer_steps": {
+        "student": [
+          802
+        ],
+        "fake_score": [
+          4002
+        ],
+        "reward_fake": [
+          2
+        ]
+      },
+      "final_metrics": {
+        "reward_mean": 1.412000298500061,
+        "reward_fake_grad_norm": 0.15177817639057195,
+        "fake_score_grad_norm": 0.11659120149365608,
+        "reward_optimizer_step": 2.0,
+        "fake_score_updates": 1.0,
+        "student_grad_norm": 0.49530253190449763,
+        "student_updates": 1.0
+      },
+      "all_scalar_metrics_finite": true
+    },
+    "pickresume": {
+      "steps": [
+        4002
+      ],
+      "seconds": 80.77,
+      "allocated_gpu_hours": 0.1794888888888889,
+      "optimizer_steps": {
+        "student": [
+          802
+        ],
+        "fake_score": [
+          4002
+        ],
+        "reward_fake": [
+          2
+        ]
+      },
+      "final_metrics": {
+        "reward_mean": 1.4120821952819824,
+        "reward_fake_grad_norm": 0.15135434633362624,
+        "fake_score_grad_norm": 0.11658622108494547,
+        "reward_optimizer_step": 2.0,
+        "fake_score_updates": 1.0,
+        "student_grad_norm": 0.49200615712032364,
+        "student_updates": 1.0
+      },
+      "all_scalar_metrics_finite": true
+    },
+    "pickresume-fixed": {
+      "steps": [
+        4002
+      ],
+      "seconds": 97.87,
+      "allocated_gpu_hours": 0.2174888888888889,
+      "optimizer_steps": {
+        "student": [
+          802
+        ],
+        "fake_score": [
+          4002
+        ],
+        "reward_fake": [
+          2
+        ]
+      },
+      "final_metrics": {
+        "reward_mean": 1.4120054244995117,
+        "reward_fake_grad_norm": 0.15209566094304236,
+        "fake_score_grad_norm": 0.11656732093583312,
+        "reward_optimizer_step": 2.0,
+        "fake_score_updates": 1.0,
+        "student_grad_norm": 0.4956618135017119,
+        "student_updates": 1.0
+      },
+      "all_scalar_metrics_finite": true
+    },
+    "pick48": {
+      "steps": [
+        4001
+      ],
+      "seconds": 183.86,
+      "allocated_gpu_hours": 0.4085777777777778,
+      "optimizer_steps": {
+        "student": [
+          801
+        ],
+        "fake_score": [
+          4001
+        ],
+        "reward_fake": [
+          1
+        ]
+      },
+      "final_metrics": {
+        "reward_mean": 1.4736169576644897,
+        "reward_fake_grad_norm": 0.02201015488757947,
+        "fake_score_grad_norm": 0.022814403539892947,
+        "reward_optimizer_step": 1.0,
+        "fake_score_updates": 1.0,
+        "student_grad_norm": 0.07102428252499395,
+        "student_updates": 1.0
+      },
+      "all_scalar_metrics_finite": true
+    },
+    "ocr48": {
+      "steps": [
+        4001
+      ],
+      "seconds": 212.3,
+      "allocated_gpu_hours": 0.4717777777777778,
+      "optimizer_steps": {
+        "student": [
+          801
+        ],
+        "fake_score": [
+          4001
+        ],
+        "reward_fake": [
+          1
+        ]
+      },
+      "final_metrics": {
+        "reward_mean": 1.8788466453552246,
+        "reward_fake_grad_norm": 0.005746200945424563,
+        "fake_score_grad_norm": 0.02462843354702709,
+        "reward_optimizer_step": 1.0,
+        "fake_score_updates": 1.0,
+        "student_grad_norm": 0.04255050385245018,
+        "student_updates": 1.0
+      },
+      "all_scalar_metrics_finite": true
+    }
+  },
+  "warm_step5_change": {
+    "student": 1.9991181034129113e-05,
+    "fake_score": 3.0517578125e-05
+  },
+  "sample_metrics": {
+    "4nfe": {
+      "num_samples": 1,
+      "pickscore": 20.457614302635193,
+      "clipscore": 0.25302258133888245,
+      "hpsv2": 0.3187880516052246
+    }
+  },
+  "ocr_known_text": "[1.0]",
+  "ocr_training_records": 1152
+}

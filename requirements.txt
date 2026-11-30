@@ -1,0 +1,15 @@
+accelerate>=1.2,<2
+absl-py
+diffusers>=0.33,<0.36
+huggingface-hub>=0.27
+ml-collections
+numpy<2
+peft>=0.14
+pillow
+pyyaml
+safetensors
+tensorboard
+torch>=2.4
+torchvision
+transformers>=4.47
+tqdm

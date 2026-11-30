@@ -1,0 +1,59 @@
+preset: sd35m_512
+seed: 42
+scheduler_shift: 3.0
+initialize_from: ${DMD4000}
+initialize_runtime_state: restore
+method: rise_dmd
+run_name: rise_pickapic
+output_dir: ${RISE_OUTPUT}
+expected_world_size: 8
+pretrained:
+  model: ${SD35_MODEL_PATH}
+data:
+  prompt_dataset: ${PICK_DATA}
+  prompt_type: text
+  max_samples: 25432
+sample:
+  num_steps: 4
+  validation_nfe:
+  - 4
+  trajectory_sampler: euler
+  group_size: 24
+  per_device_batch_size: 3
+  preview_initial: false
+train:
+  max_steps: 5000
+  groups_per_step: 48
+  student_update_ratio: 1
+  validation_every: 10
+  checkpoint_every: 100
+  run_step_origin: 4000
+  refuse_nonempty_output: true
+rise:
+  mode: joint_buffer_nft_dmd
+  reward: multi
+  reward_weights:
+    pickscore: 1.0
+    clipscore: 1.0
+    hpsv2: 1.0
+  reward_target: shaped
+  reward_fake_lr: 5.0e-05
+  reward_fake_ema_schedule: dynamic
+  reward_fake_ema_decay_type: type1
+  reference: frozen_base
+  buffer_groups: 48
+  train_batch_size_per_device: 12
+  joint_train_timesteps: 2
+  reward_train_timesteps: 0
+  nft_inner_steps: 1
+  reward_inner_steps: 0
+  field_time_sampling: shifted_uniform
+  field_time_shift: 3.0
+  trajectory_state_sampling: uniform
+  trajectory_state_anneal_steps: 1500
+  beta: 1.0
+  advantage_clip_max: 1.0
+  advantage_normalization: group_std
+  reference_weight: 0.01
+  reward_field_strength: 1.0
+  metrics_profile: compact
