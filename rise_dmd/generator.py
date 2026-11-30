@@ -1,4 +1,4 @@
-"""SD3.5 one-time velocity student and FlowMatch Euler trajectories."""
+"""Single-time velocity student and FlowMatch Euler trajectories."""
 from dataclasses import dataclass
 import torch
 from rise_dmd.losses import flow_sigma

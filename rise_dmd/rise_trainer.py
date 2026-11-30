@@ -12,7 +12,7 @@ import torch
 from rise_dmd.rewards.rewards import multi_score, get_scorer_models
 from rise_dmd.models.ema import EMAModuleWrapper
 from rise_dmd.checkpoint import load_adapters, load_selected_training_state
-from rise_dmd.backbone import SD35TrainingState
+from rise_dmd.backbone import BaseTrainer
 from rise_dmd.losses import (
     cosine_decay,
     dmd_loss,
@@ -872,7 +872,7 @@ def trajectory_fixed_probability(policy: str, global_step: int, anneal_steps: in
     return 0.0
 
 
-class RISEDMDTrainer(SD35TrainingState):
+class RISEDMDTrainer(BaseTrainer):
     checkpoint_adapters = ("default", "fake_score", "reward_fake")
     required_state_keys = ("reward_optimizer_step",)
 

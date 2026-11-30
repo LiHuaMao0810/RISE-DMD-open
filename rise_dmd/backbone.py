@@ -149,8 +149,8 @@ class DMDTargets:
 # Shared backbone
 # ---------------------------------------------------------------------------
 
-class SD35TrainingState(Generator):
-    """Shared SD3.5 LoRA topology, rollout, DMD/fake/GAN primitives."""
+class BaseTrainer(Generator):
+    """Shared LoRA topology, generator operations and DMD training primitives."""
 
     checkpoint_adapters = ("default", "fake_score")
     required_state_keys = ()

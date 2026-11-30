@@ -6,7 +6,7 @@ import os
 
 import yaml
 
-from config.config import PROJECT_ROOT, get_config as get_preset
+from .presets import PROJECT_ROOT, get_config as get_preset
 from rise_dmd.methods import METHOD_CLASSES
 
 
@@ -74,12 +74,18 @@ def validate_config(config):
         raise ValueError(
             f"unknown method {config.method!r}; choose from {sorted(METHOD_CLASSES)}"
         )
-    if config.base_model != "sd35_medium" or config.prompt_encoding != "native":
-        raise ValueError("The release supports SD3.5 Medium with native conditioning")
+    if config.base_model == "sana_1600m":
+        if (config.prompt_encoding != "sana_complex_instruction"
+                or (config.height, config.width) != (1024, 1024)):
+            raise ValueError("Sana requires 1024px and sana_complex_instruction conditioning")
+        if config.student.lora_include_ff or config.fake_score.lora_include_ff:
+            raise ValueError("Sana supports q/k/v LoRA only")
+    elif config.base_model != "sd35_medium" or config.prompt_encoding != "native":
+        raise ValueError("Expected SD3.5 Medium with native conditioning or Sana 1.6B")
     if config.rise.mode != "joint_buffer_nft_dmd":
         raise ValueError("The release supports the joint RISE update")
     if config.dmd.teacher_lora_path:
-        raise ValueError("A frozen SD3.5 base teacher is required")
+        raise ValueError("A frozen base teacher is required")
     if config.scheduler != "flow_match_euler":
         raise ValueError("only flow_match_euler is supported")
     if float(config.scheduler_shift) <= 0.0:

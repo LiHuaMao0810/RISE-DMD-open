@@ -1,4 +1,4 @@
-"""Authoritative SD3.5 Medium experiment defaults."""
+"""Shared experiment defaults and model-specific presets."""
 
 import os
 from pathlib import Path
@@ -14,7 +14,7 @@ def get_num_gpus():
 
 
 def get_config(name="sd35m_512"):
-    supported_presets = {"sd35m_512"}
+    supported_presets = {"sd35m_512", "sana_1600m_1024"}
     if name not in supported_presets:
         raise ValueError(
             f"unknown preset {name!r}; choose from {sorted(supported_presets)}"
@@ -236,4 +236,13 @@ def get_config(name="sd35m_512"):
     # This is independent of field_time_sampling and never changes the rollout.
     config.rise.trajectory_state_sampling = "uniform"
     config.rise.trajectory_state_anneal_steps = 1500
+    if name == "sana_1600m_1024":
+        config.base_model = "sana_1600m"
+        config.prompt_encoding = "sana_complex_instruction"
+        config.max_sequence_length = 300
+        config.height = config.width = 1024
+        config.run_name = "rise_dmd_sana_1600m_1024"
+        config.pretrained.model = os.path.expanduser(os.getenv(
+            "SANA_MODEL_PATH", "~/cache/models/Sana_1600M_1024px_BF16_diffusers"
+        ))
     return config

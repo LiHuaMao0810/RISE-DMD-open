@@ -15,7 +15,7 @@ import torch
 from accelerate import Accelerator
 from PIL import Image
 
-from config.yaml_config import get_config
+from configs.loader import get_config
 from rise_dmd.data.datasets import DATASET_REGISTRY
 from rise_dmd.methods import create_method
 

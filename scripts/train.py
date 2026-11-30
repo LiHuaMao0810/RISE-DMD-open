@@ -19,7 +19,7 @@ from accelerate import Accelerator
 from accelerate.utils import DistributedDataParallelKwargs, ProjectConfiguration, set_seed
 from torch.utils.data import DataLoader
 
-from config.yaml_config import get_config
+from configs.loader import get_config
 from rise_dmd.data.datasets import DATASET_REGISTRY, DistributedKRepeatSampler
 from rise_dmd.pipeline.scheduler import scheduler_metadata
 from rise_dmd.checkpoint import (

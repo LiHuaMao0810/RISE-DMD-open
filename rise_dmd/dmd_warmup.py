@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from rise_dmd.backbone import SD35TrainingState
+from rise_dmd.backbone import BaseTrainer
 from rise_dmd.losses import dmd_loss, should_update_student
 from rise_dmd.utils.common import create_autocast_context
 
 
-class DMDWarmupTrainer(SD35TrainingState):
+class DMDWarmupTrainer(BaseTrainer):
     def step(self, groups, global_step):
         timer = None
         if getattr(self, "benchmark_phase_timing", False):

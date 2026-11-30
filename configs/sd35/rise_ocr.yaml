@@ -66,7 +66,7 @@ rise:
   rollout_groups_per_batch: 8
   score_groups_per_batch: 8
   vae_decode_batch_size_per_device: 6
-  train_batch_size_per_device: 6
+  train_batch_size_per_device: 12
   joint_train_timesteps: 2
   reward_train_timesteps: 0
   nft_inner_steps: 1
