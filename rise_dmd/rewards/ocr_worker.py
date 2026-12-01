@@ -223,9 +223,14 @@ def serve(path, parent_pid):
             connection.settimeout(120)
             try:
                 scorer._get_ocr()
+                versions = {}
+                for package in ("torch", "paddlepaddle-gpu", "paddleocr"):
+                    try:
+                        versions[package] = metadata.version(package)
+                    except metadata.PackageNotFoundError:
+                        versions[package] = None
                 send_packet(connection, {"kind": "ready", "gpu_uuid": os.environ["CUDA_VISIBLE_DEVICES"],
-                    "python": sys.executable, "prefix": sys.prefix,
-                    "versions": {k: metadata.version(k) for k in ("torch", "paddlepaddle-gpu", "paddleocr")}})
+                    "python": sys.executable, "prefix": sys.prefix, "versions": versions})
                 while Path(f"/proc/{parent_pid}").exists():
                     if not select.select([connection], [], [], 1)[0]:
                         continue

@@ -1,0 +1,136 @@
+# Using RISE-DMD
+
+Run these commands from the repository root on Linux. Replace `/path/to/...` with your local paths. Model weights, reward checkpoints, and prompt data are separate inputs, not Python dependencies. Sampling can use one CUDA GPU; the public training recipes expect eight.
+
+## Install for your task
+
+```bash
+python3.10 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m pip install -e .
+```
+
+| Dependency file | When to install it |
+| --- | --- |
+| [Core](../requirements.txt) | DMD training, backbone loading, student sampling and export |
+| [Rewards](../requirements-rewards.txt) | In the main environment for RISE training or PickScore, CLIPScore and HPSv2.1 evaluation |
+| [OCR](../requirements-ocr.txt) | Only in a separate Python environment for the PaddleOCR worker |
+| [Development](../requirements-dev.txt) | In the main environment to run the repository tests |
+
+For Pick or OCR training, run `python -m pip install -r requirements-rewards.txt` in the main environment. GenEval, FID, ImageReward, UnifiedReward and other extended scorers are outside this installation. The lock files cited in the [historical deployment notes](reproduction.md) are records, not installation requirements.
+
+## Checkpoint status
+
+Model checkpoints are not included in this release. Checkpoint release: **TODO**.
+Use a local DMD or RISE checkpoint, or run the warm-up recipe before sampling.
+
+## Models and prompts
+
+Set only the paths needed for your recipe. Use local Diffusers model directories. For both tasks the loader reads plain UTF-8 text: one nonempty prompt per line, **not JSONL**. Training reads `train.txt`; independent sampling reads `test.txt`. For OCR, enclose the target in straight double quotes, e.g. `A shop window with "OPEN" painted on the glass`.
+
+```bash
+export RISE_OUTPUT="$PWD/outputs"
+export PICK_DATA=/path/to/pick-prompts
+export SD35_MODEL_PATH=/path/to/stable-diffusion-3.5-medium  # SD3.5 only
+export SANA_MODEL_PATH=/path/to/Sana_1600M_1024px_BF16_diffusers  # Sana only
+export OCR_DATA=/path/to/ocr-prompts                         # OCR only
+```
+
+The three preference scorers can download their weights, or use a populated Hugging Face Hub cache (`REWARD_CKPT_DIR`). For offline use without a Hub cache layout, point directly to the local assets:
+
+```bash
+export RISE_PICKSCORE_MODEL=/path/to/PickScore_v1
+export RISE_PICKSCORE_PROCESSOR=/path/to/CLIP-ViT-H-14-laion2B-s32B-b79K
+export RISE_CLIP_MODEL=/path/to/clip-vit-large-patch14
+export RISE_HPSV2_MODEL=/path/to/HPS_v2.1_compressed.pt
+export HF_HUB_OFFLINE=1
+```
+
+## OCR worker (SD3.5 OCR only)
+
+Leave the main environment active. Use a second interpreter for Paddle so each training rank can start its worker on the same GPU. The distributed worker requires a writable record directory owned by the current user.
+
+```bash
+python3.10 -m venv .venv-ocr
+.venv-ocr/bin/python -m pip install -r requirements-ocr.txt
+export RISE_OCR_WORKER_PYTHON="$PWD/.venv-ocr/bin/python"
+export RISE_OCR_WORKER_RECORD_DIR="$RISE_OUTPUT/ocr-worker-records"
+mkdir -p "$RISE_OCR_WORKER_RECORD_DIR"
+export RISE_OCR_DETECTION_MODEL_DIR=/path/to/PP-OCRv5_server_det_infer
+export RISE_OCR_RECOGNITION_MODEL_DIR=/path/to/en_PP-OCRv5_mobile_rec_infer
+export RISE_OCR_DETECTION_MODEL_NAME=PP-OCRv5_server_det
+export RISE_OCR_RECOGNITION_MODEL_NAME=en_PP-OCRv5_mobile_rec
+```
+
+The OCR requirements select a CUDA 13.0 Paddle GPU wheel. Use a compatible driver; a different CUDA stack needs a matching Paddle wheel and index. On minimal Ubuntu installations, `python3.10-venv` may be needed to create the environments and `libgl1` to load OpenCV.
+
+## Check the installation
+
+```bash
+python scripts/check_environment.py --report "$RISE_OUTPUT/environment.json"
+# With the reward dependencies installed:
+python scripts/check_environment.py --with-rewards --report "$RISE_OUTPUT/rewards.json"
+# With both the reward dependencies and the GPU OCR worker configured:
+python scripts/check_environment.py --with-rewards --with-ocr --report "$RISE_OUTPUT/ocr.json"
+# Optional developer tests:
+python -m pip install -r requirements-dev.txt
+python -m pytest -q
+```
+
+The core check parses all five YAMLs, using placeholder paths for unset variables; that does **not** verify that weights or data exist. The reward check imports the preference scorers. The OCR check additionally sends an image with known text to the worker. To inspect a specific recipe with your own paths, run `python scripts/train.py --config configs/sd35/dmd_warmup_4000.yaml --dry-run`.
+
+## Train and resume
+
+Pick one backbone. The following shell function launches a recipe on eight GPUs:
+
+```bash
+train8() { python -m torch.distributed.run --standalone --nproc-per-node=8 scripts/train.py --config "$1"; }
+
+# SD3.5: warm up once, then choose Pick or OCR.
+train8 configs/sd35/dmd_warmup_4000.yaml
+export DMD4000="$RISE_OUTPUT/dmd_warmup_4000/checkpoints/checkpoint-step-004000"
+train8 configs/sd35/rise_pickapic.yaml
+# Alternative after the same warm-up, with the worker configured:
+# train8 configs/sd35/rise_ocr.yaml
+```
+
+```bash
+# Sana: use its own warm-up weights, never the SD3.5 checkpoint.
+train8 configs/sana/dmd_warmup_4000.yaml
+export SANA_DMD4000="$RISE_OUTPUT/sana_dmd_warmup_4000/checkpoints/checkpoint-step-004000"
+train8 configs/sana/rise_pickapic.yaml
+```
+
+If you already have a matching full DMD-4000 checkpoint, skip warm-up and set the corresponding variable to that directory. Pick retains the DMD sampler/RNG stream and runs 1,000 RISE updates; OCR resets it for the new dataset and runs 400. Each RISE update scores 48 prompt groups of 24 images. Each GPU contributes three images per group and combines four prompt shards for a 12-image training backward. The historical OCR-4400 checkpoint used a six-image backward; the public OCR recipe uses twelve.
+
+To **resume interrupted RISE training**, copy the original recipe, remove `initialize_from` and `initialize_runtime_state`, and set the following top-level keys in the copy. Keep the same backbone, dataset, run name, output root and world size. `train.max_steps` is the desired final global step, not the number of extra steps. Launch the copy with `train8 /absolute/path/to/resume.yaml`.
+
+```yaml
+resume_from: /path/to/full-rise-checkpoint
+resume_runtime_state: restore
+```
+
+A full training checkpoint restores optimizers, schedulers, reward EMA, RNG and sampler state. An exported student is **inference only**. Export it to a new directory with `python scripts/export_student.py /path/to/full-checkpoint /path/to/exported-student`.
+
+## Evaluate and choose a Pick checkpoint
+
+Generate fixed-seed samples as in the [Quick Start](../README.md#quick-start). Score one NFE directory at a time. Request the three primary metrics explicitly so that optional evaluators are not loaded:
+
+```bash
+python scripts/evaluate.py --input-dir "$RISE_OUTPUT/sample/4nfe" \
+  --metrics pickscore clipscore hpsv2
+```
+
+`evaluation_results.jsonl` contains per-image scores; `average_scores.json` contains their means. For OCR scoring, use samples generated from prompts with quoted text, configure the worker, and request `--metrics ocr`.
+
+For checkpoint selection, prepare a **held-out validation** directory whose `test.txt` contains at least 512 prompts (or reduce `--num-samples`). Do not select checkpoints on the final test split. After SD3.5 Pick training:
+
+```bash
+export PICK_VALIDATION=/path/to/held-out-validation
+python scripts/score_pick_checkpoints.py --config configs/sd35/rise_pickapic.yaml \
+  --initialization "$DMD4000" --checkpoints "$RISE_OUTPUT/rise_pickapic/checkpoints" \
+  --prompt-dir "$PICK_VALIDATION" --output-dir "$RISE_OUTPUT/pick-validation"
+```
+
+The default sweep scores DMD-4000 as a reference and steps 4100–5000 every 100 steps, using the same prompts, seed base 42 and 4 NFE. For a partial run, pass only available steps, e.g. `--steps 4000 4100`. `pick-selection.json` ranks the RISE candidates by the training-scale sum: reported PickScore divided by 26, plus CLIPScore and HPSv2.1. For Sana, use its Pick YAML, `SANA_DMD4000`, and the `sana_rise_pickapic/checkpoints` directory with a separate output root for evaluation.

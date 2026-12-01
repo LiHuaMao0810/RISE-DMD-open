@@ -9,7 +9,7 @@ dynamic = ["dependencies"]
 [tool.setuptools.dynamic]
 dependencies = {file = ["requirements.txt"]}
 [tool.setuptools.packages.find]
-include = ["configs", "rise_dmd*"]
+include = ["configs", "configs.*", "rise_dmd*"]
 
 [tool.setuptools.package-data]
 configs = ["*.yaml", "sd35/*.yaml", "sana/*.yaml"]

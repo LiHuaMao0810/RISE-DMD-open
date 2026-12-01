@@ -1,42 +1,61 @@
-# RISE-DMD
+# RISE-DMD: Reward-Improved Self-Evolving Distribution Matching Distillation for Black-Box Reward Optimization
 
-Train a four-step SD3.5 Medium (512px) or Sana 1.6B (1024px) generator with black-box image rewards. Clean DMD produces a student and a matching fake field. RISE fits a reward field on scored student rollouts and projects the student using the reward EMA and the current fake field.
+RISE-DMD learns a reward-improved velocity field from black-box feedback on the student’s own samples, then uses distribution matching distillation to update the few-step generator.
 
-## Set up
+![Four-step images from DMD, RT-DM, and RISE-DMD for matched prompts and initial noise](docs/figures/qualitative-dmd-reward-weighted-rwdmd.png)
 
-Use Python 3.10 and a CUDA-enabled PyTorch build. Install `python -m pip install -r requirements-rewards.txt` and `python -m pip install -e .` in a virtual environment. Blackwell deployment uses PyTorch 2.7.1+cu128, native CUDA 12.8 NCCL and a separate PaddleOCR venv. The `docs/*.lock` files list installed package versions. Supply the SD3.5 Diffusers model, licensed scorer assets, and prompt directories containing `train.txt` and `test.txt`. Set `SD35_MODEL_PATH`, `PICK_DATA`, `OCR_DATA`, `RISE_OUTPUT`, and `REWARD_CKPT_DIR` to your local paths. For the isolated OCR worker, set `RISE_OCR_WORKER_PYTHON`, a writable `RISE_OCR_WORKER_RECORD_DIR`, and the detection/recognition model paths. Logs, checkpoints and samples go outside this checkout.
+*Matched-input comparison of DMD, RT-DM, and RISE-DMD at four function evaluations.*
 
-## Train
+[Method](#method) · [Quick Start](#quick-start) · [Training Recipes](#training-recipes)
 
-```bash
-python -m torch.distributed.run --standalone --nproc-per-node=8 scripts/train.py --config configs/sd35/dmd_warmup_4000.yaml
-export DMD4000="$RISE_OUTPUT/dmd_warmup_4000/checkpoints/checkpoint-step-004000"
-python -m torch.distributed.run --standalone --nproc-per-node=8 scripts/train.py --config configs/sd35/rise_pickapic.yaml
-python -m torch.distributed.run --standalone --nproc-per-node=8 scripts/train.py --config configs/sd35/rise_ocr.yaml
-```
+[Repository](https://github.com/LiHuaMao0810/RISE-DMD) · Model checkpoints: **TODO**
 
-For Sana, set `SANA_MODEL_PATH` to the BF16 Diffusers model directory and run
+## Method
 
-```bash
-python -m torch.distributed.run --standalone --nproc-per-node=8 scripts/train.py --config configs/sana/dmd_warmup_4000.yaml
-export SANA_DMD4000="$RISE_OUTPUT/sana_dmd_warmup_4000/checkpoints/checkpoint-step-004000"
-python -m torch.distributed.run --standalone --nproc-per-node=8 scripts/train.py --config configs/sana/rise_pickapic.yaml
-```
+A black-box reward can tell us which finished image it prefers, but not how to change the velocity at an intermediate noisy state. DMD needs that field, not just a score. RISE-DMD generates several images per prompt and uses their relative rewards to train **Reward Score**, a velocity field that favors higher-reward samples. As the student changes, it supplies fresh samples for learning the field. No gradient through the reward scorer is required.
 
-All five recipes use 12 images per GPU for each training backward. In RISE, each GPU contributes three images to each 24-image prompt group and combines four prompt shards per training microbatch. The historical OCR-4400 checkpoint used six images per GPU per backward. The SD3.5 OCR recipe in this release uses twelve.
+![RISE-DMD algorithm: student rollout and scoring, reward-field learning, and student distillation](docs/figures/rise-dmd-algorithm.png)
 
-Pick and OCR start independently from DMD-4000. DMD performs 4,000 fake and 800 student optimizer updates. Pick performs 1,000 joint updates (4100 through 5000 saved every 100). OCR performs 400 joint updates with two field times and two trajectory positions. The original Pick paper result used 900 joint updates from DMD-1500. Use trusted full checkpoints for training because `training.pt` contains serialized optimizer and RNG state. To resume a RISE run, remove `initialize_from`, set `initialize_runtime_state: restore`, and set `resume_from` to its full checkpoint.
+*The student generates samples and receives rewards. Reward Score learns the target velocity from this feedback. DMD updates the student using the difference between the stabilized target field and the estimated field of the current student distribution.*
 
-## Sample and score
+## Quick Start
+
+To sample on one CUDA GPU, bring a local **SD3.5 Medium RISE-DMD student checkpoint** (full checkpoint or exported student directory). No reward models or OCR worker are needed. If you do not have a student yet, start with [DMD warm-up](#training-recipes).
 
 ```bash
-python scripts/export_student.py "$DMD4000" outputs/student-4000
-python scripts/sample.py --config configs/sd35/dmd_warmup_4000.yaml --checkpoint outputs/student-4000 --checkpoint-method dmd --num-samples 8 --seed 42 --nfe 1 4 --output-dir outputs/dmd-samples
-python scripts/evaluate.py --input-dir outputs/dmd-samples/4nfe --metrics pickscore clipscore hpsv2
+# From the repository root; replace the three /path/to values with your local paths.
+python3.10 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m pip install -e .
+
+export SD35_MODEL_PATH=/path/to/stable-diffusion-3.5-medium
+export PICK_DATA=/path/to/prompts                  # contains test.txt, one prompt per line
+export STUDENT=/path/to/sd35-rise-student          # contains state.json and student.safetensors
+export RISE_OUTPUT="$PWD/outputs"
+python scripts/sample.py --config configs/sd35/dmd_warmup_4000.yaml \
+  --checkpoint "$STUDENT" --checkpoint-method rise_dmd --num-samples 2 \
+  --seed 42 --nfe 1 4 --output-dir "$RISE_OUTPUT/sample"
 ```
 
-Student exports contain `state.json` and `student.safetensors`. `sample.py` reads the online adapter. Keep the same prompts, seed, model and NFE across candidates. For OCR use `--checkpoint-method rise_dmd` and the OCR task's prompt directory. OCR scores require prompts containing quoted target text. Inference outputs include provenance and a per-image manifest. The scoring entrypoint writes individual scores and their means.
+The YAML selects the SD3.5 backbone; `--checkpoint` supplies the trained student. For a DMD student, use `--checkpoint-method dmd`. Compare the same prompt and seed in `outputs/sample/1nfe/` and `outputs/sample/4nfe/`.
 
-For the 11-point Pick curve, supply a fixed validation directory with `test.txt` containing held-out prompts. After checkpoints are saved, run `python scripts/score_pick_checkpoints.py --config configs/sd35/rise_pickapic.yaml --initialization "$DMD4000" --checkpoints "$RISE_OUTPUT/rise_pickapic/checkpoints" --prompt-dir "$PICK_VALIDATION" --output-dir "$RISE_OUTPUT/pick-validation"`. The output records all three component means and selects among the ten trained checkpoints using their sum in training units. Use the official test split for the final model. To score a single ready checkpoint, specify `--steps 4100`.
+## Training Recipes
 
-For Sana sampling and scoring, use `configs/sana/rise_pickapic.yaml`, `$SANA_DMD4000` and `$RISE_OUTPUT/sana_rise_pickapic/checkpoints` with the corresponding commands above.
+| Backbone | DMD warm-up | RISE on Pick-a-Pic | RISE on OCR |
+| --- | --- | --- | --- |
+| SD3.5 Medium · 512px | [Config](configs/sd35/dmd_warmup_4000.yaml) | [Config](configs/sd35/rise_pickapic.yaml) | [Config](configs/sd35/rise_ocr.yaml) |
+| Sana 1.6B · 1024px | [Config](configs/sana/dmd_warmup_4000.yaml) | [Config](configs/sana/rise_pickapic.yaml) | Not provided |
+
+The public recipes use **4,000 DMD outer steps, TTUR=5, and 12 images per GPU per training backward pass**: the fake field updates every step, the student every fifth step. RISE then starts from the same backbone’s DMD checkpoint. To train SD3.5 from pretrained weights, use the core environment and paths above with a `train.txt` in `PICK_DATA`; no student checkpoint is needed:
+
+```bash
+python -m torch.distributed.run --standalone --nproc-per-node=8 \
+  scripts/train.py --config configs/sd35/dmd_warmup_4000.yaml
+```
+
+See the [usage guide](docs/usage.md) for reward assets, RISE training, checkpoint resume, and evaluation.
+
+## License and Acknowledgements
+
+We thank the CDM and DiffusionNFT authors for the components used in this implementation. See the [license](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md) for attribution and terms.

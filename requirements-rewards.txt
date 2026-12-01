@@ -1,9 +1,6 @@
 -r requirements.txt
-ImageReward
 hpsv2
 open-clip-torch
 opencv-python
 pandas
 scipy
-# OCR text-distance scoring is also used by the mocked OCR unit tests.
-Levenshtein>=0.25,<1

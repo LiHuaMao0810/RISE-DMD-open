@@ -10,24 +10,30 @@ import numpy as np
 from huggingface_hub import hf_hub_download
 from PIL import Image
 
-try:
-    from hpsv2.src.open_clip import create_model, get_tokenizer
-except ModuleNotFoundError as error:
-    # hpsv2 1.2.0 has an unused turtle.forward import. Only bypass the missing
-    # optional GUI dependency; never replace a working stdlib module globally.
-    if error.name not in {"tkinter", "_tkinter"}:
-        raise
-    _previous_turtle = sys.modules.get("turtle")
-    _turtle_stub = types.ModuleType("turtle")
-    _turtle_stub.forward = lambda *args, **kwargs: None
-    sys.modules["turtle"] = _turtle_stub
+def _load_open_clip_backend():
+    """Load HPSv2's compatible OpenCLIP backend without optional GUI assets."""
+    previous_turtle = sys.modules.get("turtle")
+    turtle_stub = types.ModuleType("turtle")
+    turtle_stub.forward = lambda *args, **kwargs: None
+    sys.modules["turtle"] = turtle_stub
     try:
-        from hpsv2.src.open_clip import create_model, get_tokenizer
+        try:
+            from hpsv2.src.open_clip import create_model, get_tokenizer
+            return create_model, get_tokenizer
+        except (FileNotFoundError, ModuleNotFoundError):
+            # hpsv2 1.2.0 wheels may omit their bundled BPE vocabulary. The
+            # public open_clip wheel carries the same ViT-H/14 tokenizer and
+            # model API, so use it as the packaging-compatible fallback.
+            from open_clip import create_model, get_tokenizer
+            return create_model, get_tokenizer
     finally:
-        if _previous_turtle is None:
+        if previous_turtle is None:
             sys.modules.pop("turtle", None)
         else:
-            sys.modules["turtle"] = _previous_turtle
+            sys.modules["turtle"] = previous_turtle
+
+
+create_model, get_tokenizer = _load_open_clip_backend()
 from rise_dmd.rewards.reward_ckpt_path import get_reward_cache_dir
 
 # HPSv2.1 fine-tuned weights (a complete ViT-H/14 state dict).

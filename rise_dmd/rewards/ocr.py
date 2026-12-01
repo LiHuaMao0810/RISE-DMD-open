@@ -1,5 +1,8 @@
 import os
-import torch
+try:
+    import torch
+except ImportError:  # The isolated Paddle worker does not need PyTorch.
+    torch = None
 import numpy as np
 from typing import List, Union, Optional
 from PIL import Image
@@ -28,7 +31,7 @@ def _torch_device_to_paddle(device) -> str:
         "cpu"       -> "cpu"
         torch.device("cuda", 1) -> "gpu:1"
     """
-    if isinstance(device, torch.device):
+    if torch is not None and isinstance(device, torch.device):
         device_type = device.type
         device_index = device.index
     else:
@@ -43,6 +46,10 @@ def _torch_device_to_paddle(device) -> str:
     if device_type == "cuda":
         return f"gpu:{device_index}" if device_index is not None else "gpu"
     return "cpu"
+
+
+def _no_grad():
+    return torch.no_grad() if torch is not None else (lambda function: function)
 
 
 class OcrScorer:
@@ -139,7 +146,7 @@ class OcrScorer:
             print(f"OCR processing failed: {error}")
             return ""
 
-    @torch.no_grad()
+    @_no_grad()
     def __call__(self, images: Union[List[Image.Image], List[np.ndarray]], prompts: List[str]) -> List[float]:
         """
         Calculate OCR reward

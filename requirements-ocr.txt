@@ -1,0 +1,10 @@
+# Install this file in the isolated OCR worker environment.
+# PaddlePaddle GPU wheels are published on Paddle's CUDA-specific index,
+# rather than the default PyPI index. The public release targets CUDA 13.0.
+--extra-index-url https://www.paddlepaddle.org.cn/packages/stable/cu130/
+paddlepaddle-gpu==3.3.0
+paddleocr>=3.3,<4
+modelscope>=1.30,<2
+numpy<2
+pillow
+Levenshtein>=0.25,<1
