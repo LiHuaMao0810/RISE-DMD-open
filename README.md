@@ -8,7 +8,7 @@ RISE-DMD learns a reward-improved velocity field from black-box feedback on the 
 
 [Method](#method) · [Quick Start](#quick-start) · [Training Recipes](#training-recipes)
 
-[Repository](https://github.com/LiHuaMao0810/RISE-DMD) · Model checkpoints: **TODO**
+[Repository](https://github.com/LiHuaMao0810/RISE-DMD-open) · Model checkpoints: **TODO**
 
 ## Method
 
