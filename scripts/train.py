@@ -312,13 +312,18 @@ def validate(method, groups, global_step, run_dir, accelerator, config):
     prompts, metadata = groups[0]
     local_prompt = prompts[0]
     local_metadata = metadata[0]
-    gathered_prompts = [None] * accelerator.num_processes
     if torch.distributed.is_initialized():
-        torch.distributed.all_gather_object(gathered_prompts, local_prompt)
-    else:
-        gathered_prompts[0] = local_prompt
-    if len(set(gathered_prompts)) != 1:
-        raise RuntimeError("validation expects the same prompt on every rank")
+        if int(config.sample.group_size) == 1:
+            # Mixed-prompt DMD draws distinct prompts per rank; broadcast rank 0's
+            # prompt so the preview grid shows matched-prompt samples across seeds.
+            shared = [local_prompt, local_metadata]
+            torch.distributed.broadcast_object_list(shared, src=0)
+            local_prompt, local_metadata = shared
+        else:
+            gathered_prompts = [None] * accelerator.num_processes
+            torch.distributed.all_gather_object(gathered_prompts, local_prompt)
+            if len(set(gathered_prompts)) != 1:
+                raise RuntimeError("validation expects the same prompt on every rank")
     seed = validation_seed(
         config.seed, global_step, accelerator.process_index, accelerator.num_processes
     )
