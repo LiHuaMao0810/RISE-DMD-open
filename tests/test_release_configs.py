@@ -34,6 +34,10 @@ def test_backbone_only_changes(recipe):
         assert sana.rise.train_batch_size_per_device == 12
         assert sana.train.run_step_origin == 4000 and sana.train.max_steps == 5000
         assert sd.rise.reward_fake_adam_beta1 == -1.0
+        assert sd.rise.rollout_groups_per_batch == 8
+        assert sd.rise.score_groups_per_batch == 8
+        assert sd.rise.vae_decode_batch_size_per_device == 6
+        assert sana.rise.rollout_groups_per_batch == 1
     else:
         assert sana.train.max_steps == 4000 and sana.train.student_update_ratio == 5
         assert sana.sample.per_device_batch_size == 16
@@ -53,6 +57,12 @@ def test_backbone_only_changes(recipe):
         ):
             del fields[key]
         del fields["pretrained"]["model"]
+        for key in (
+            "rollout_groups_per_batch",
+            "score_groups_per_batch",
+            "vae_decode_batch_size_per_device",
+        ):
+            fields["rise"].pop(key, None)
         return fields
 
     assert shared_settings(sd) == shared_settings(sana)
