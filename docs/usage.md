@@ -132,7 +132,7 @@ python scripts/sample.py --checkpoint /path/to/exported-student \
   --nfe 1 4 --seed 42 --output-dir "$RISE_OUTPUT/quick-sample"
 ```
 
-## Evaluate and choose a Pick checkpoint
+## Evaluate and choose a Pick or OCR checkpoint
 
 Generate fixed-seed samples as in the [Quick Start](../README.md#quick-start). Score one NFE directory at a time. `scripts/evaluate.py` defaults to `--metrics pickscore clipscore hpsv2`:
 
@@ -142,13 +142,22 @@ python scripts/evaluate.py --input-dir "$RISE_OUTPUT/sample/4nfe"
 
 `evaluation_results.jsonl` contains per-image scores; `average_scores.json` contains their means. For OCR scoring, use samples generated from prompts with quoted text, configure the worker, and request `--metrics ocr`.
 
-For checkpoint selection, prepare a **held-out validation** directory whose `test.txt` contains at least 512 prompts (or reduce `--num-samples`). Do not select checkpoints on the final test split. After SD3.5 Pick training:
+For per-100-step checkpoint selection (using `--nproc-per-node 8` for multi-GPU generation):
 
 ```bash
-export PICK_VALIDATION=/path/to/held-out-validation
-python scripts/score_pick_checkpoints.py --config configs/sd35/rise_pickapic.yaml \
+# Pick-a-Pic (scores DMD-4000 and steps 4100–5000 on 512 prompts at 4 NFE;
+# ranks by PickScore/26 + CLIPScore + HPSv2.1):
+python scripts/score_pick_checkpoints.py --task pick --nproc-per-node 8 \
+  --config configs/sd35/rise_pickapic.yaml \
   --initialization "$DMD4000" --checkpoints "$RISE_OUTPUT/rise_pickapic/checkpoints" \
-  --prompt-dir "$PICK_VALIDATION" --output-dir "$RISE_OUTPUT/pick-validation"
+  --prompt-dir "$PICK_DATA" --output-dir "$RISE_OUTPUT/pick-selection"
+
+# OCR (scores DMD-4000 and steps 4100–4400 on the complete OCR test split at 4 NFE;
+# ranks by OCR + PickScore/26 + CLIPScore + HPSv2.1):
+python scripts/score_pick_checkpoints.py --task ocr --nproc-per-node 8 \
+  --config configs/sd35/rise_ocr.yaml \
+  --initialization "$DMD4000" --checkpoints "$RISE_OUTPUT/rise_ocr/checkpoints" \
+  --prompt-dir "$OCR_DATA" --output-dir "$RISE_OUTPUT/ocr-selection"
 ```
 
-The default sweep scores DMD-4000 as a reference and steps 4100–5000 every 100 steps, using the same prompts, seed base 42 and 4 NFE. For a partial run, pass only available steps, e.g. `--steps 4000 4100`. `pick-selection.json` ranks the RISE candidates by the training-scale sum: reported PickScore divided by 26, plus CLIPScore and HPSv2.1. For Sana, use its Pick YAML, `SANA_DMD4000`, and the `sana_rise_pickapic/checkpoints` directory with a separate output root for evaluation.
+Pass `--steps` (e.g. `--steps 4000 4100`) for a partial run, or `--num-samples 0` to score the full prompt split. `pick-selection.json` / `ocr-selection.json` record every candidate's scores and the selected step. After selection, evaluate the chosen checkpoint and DMD-4000 on the full test split separately at 4 NFE and 1 NFE.
