@@ -47,7 +47,7 @@ The YAML selects the SD3.5 backbone; `--checkpoint` supplies the trained student
 | SD3.5 Medium · 512px | [Config](configs/sd35/dmd_warmup_4000.yaml) | [Config](configs/sd35/rise_pickapic.yaml) | [Config](configs/sd35/rise_ocr.yaml) |
 | Sana 1.6B · 1024px | [Config](configs/sana/dmd_warmup_4000.yaml) | [Config](configs/sana/rise_pickapic.yaml) | Not provided |
 
-The public recipes use **4,000 DMD outer steps, TTUR=5, and 12 images per GPU per training backward pass**: the fake field updates every step, the student every fifth step. RISE then starts from the same backbone’s DMD checkpoint. To train SD3.5 from pretrained weights, use the core environment and paths above with a `train.txt` in `PICK_DATA`; no student checkpoint is needed:
+The public recipes use **4,000 DMD outer steps, TTUR=5, global batch size 128 (16 images per GPU on 8 GPUs), and `fake_score.adam_beta1=0.0`**: the fake field updates every step, the student every fifth step. RISE then starts from the same backbone’s DMD checkpoint (48 groups × 24 images, 12 images per GPU per microbatch). To train SD3.5 from pretrained weights, use the core environment and paths above with a `train.txt` in `PICK_DATA`; no student checkpoint is needed:
 
 ```bash
 python -m torch.distributed.run --standalone --nproc-per-node=8 \

@@ -18,7 +18,7 @@ sample:
   - 4
   trajectory_sampler: euler
   group_size: 1
-  per_device_batch_size: 12
+  per_device_batch_size: 16
   preview_initial: false
 train:
   max_steps: 4000

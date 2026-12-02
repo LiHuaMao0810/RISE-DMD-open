@@ -36,7 +36,8 @@ def test_backbone_only_changes(recipe):
         assert sd.rise.reward_fake_adam_beta1 == -1.0
     else:
         assert sana.train.max_steps == 4000 and sana.train.student_update_ratio == 5
-        assert sana.sample.per_device_batch_size == 12
+        assert sana.sample.per_device_batch_size == 16
+        assert sd.sample.per_device_batch_size == 16
 
     def shared_settings(config):
         fields = config.to_dict()
