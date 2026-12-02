@@ -64,19 +64,3 @@ class ClipScorer(torch.nn.Module):
             return outputs.logits_per_image.diagonal() / 100, outputs.image_embeds
         return outputs.logits_per_image.diagonal() / 100
 
-
-def main():
-    scorer = ClipScorer(device="cuda")
-
-    images = ["test_cases/cat.jpg", "test_cases/cat.jpg"]
-    pil_images = [Image.open(img) for img in images]
-    prompts = ["an image of cat", "not an image of cat"]
-    images = [np.array(img) for img in pil_images]
-    images = np.array(images)
-    images = images.transpose(0, 3, 1, 2)  # NHWC -> NCHW
-    images = torch.tensor(images, dtype=torch.uint8) / 255.0
-    print(scorer(images, prompts))
-
-
-if __name__ == "__main__":
-    main()

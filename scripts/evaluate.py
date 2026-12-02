@@ -25,8 +25,9 @@ from torchvision.transforms.functional import pil_to_tensor
 from rise_dmd.rewards.rewards import multi_score
 
 
+PRIMARY_METRICS = ("pickscore", "clipscore", "hpsv2")
 LOCAL_METRICS = (
-    "pickscore", "clipscore", "hpsv2", "aesthetic", "imagereward", "ocr",
+    *PRIMARY_METRICS, "aesthetic", "imagereward", "ocr",
 )
 ALL_METRICS = (*LOCAL_METRICS, "geneval", "unifiedreward")
 GENEVAL_DETAIL_KEYS = (
@@ -54,7 +55,7 @@ REPORT_SCALES = {"pickscore": 26.0}
 def parse_args():
     parser = argparse.ArgumentParser()
     parser.add_argument("--input-dir", required=True)
-    parser.add_argument("--metrics", nargs="+", default=list(LOCAL_METRICS))
+    parser.add_argument("--metrics", nargs="+", default=list(PRIMARY_METRICS))
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--max-samples", type=int, default=0)
     return parser.parse_args()

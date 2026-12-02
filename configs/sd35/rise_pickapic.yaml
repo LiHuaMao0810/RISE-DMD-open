@@ -29,6 +29,11 @@ train:
   checkpoint_every: 100
   run_step_origin: 4000
   refuse_nonempty_output: true
+student:
+  learning_rate: 2.0e-05
+fake_score:
+  learning_rate: 2.0e-05
+  adam_beta1: 0.0
 rise:
   mode: joint_buffer_nft_dmd
   reward: multi
@@ -38,19 +43,14 @@ rise:
     hpsv2: 1.0
   reward_target: shaped
   reward_fake_lr: 5.0e-05
-  reward_fake_ema_schedule: dynamic
   reward_fake_ema_decay_type: type1
   reference: frozen_base
   buffer_groups: 48
   train_batch_size_per_device: 12
   joint_train_timesteps: 2
-  reward_train_timesteps: 0
   nft_inner_steps: 1
-  reward_inner_steps: 0
   field_time_sampling: shifted_uniform
   field_time_shift: 3.0
-  trajectory_state_sampling: uniform
-  trajectory_state_anneal_steps: 1500
   beta: 1.0
   advantage_clip_max: 1.0
   advantage_normalization: group_std

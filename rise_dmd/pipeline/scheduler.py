@@ -8,8 +8,6 @@ changing the controlled few-step protocol.
 
 from __future__ import annotations
 
-import torch
-
 
 SCHEDULER_NAME = "flow_match_euler"
 DEFAULT_SHIFT = 3.0
@@ -52,39 +50,6 @@ def set_scheduler_timesteps(scheduler, num_inference_steps, device):
         device=device,
     )
     return scheduler.timesteps
-
-
-def consistency_resample_step(
-    sample,
-    velocity,
-    sigma,
-    next_sigma,
-    *,
-    generator=None,
-):
-    """Estimate x0, then re-noise it at the next flow sigma.
-
-    This is the project-local stochastic consistency ablation. The caller
-    supplies the scheduler's actual sigma values, so no timestep shift is
-    reconstructed or applied here.
-    """
-    sample_float = sample.float()
-    velocity_float = velocity.float()
-    sigma = torch.as_tensor(sigma, device=sample.device, dtype=torch.float32)
-    next_sigma = torch.as_tensor(
-        next_sigma, device=sample.device, dtype=torch.float32
-    )
-    sigma = sigma.reshape(1, *([1] * (sample.ndim - 1)))
-    next_sigma = next_sigma.reshape(1, *([1] * (sample.ndim - 1)))
-    x0 = sample_float - sigma * velocity_float
-    noise = torch.randn(
-        sample.shape,
-        device=sample.device,
-        dtype=sample_float.dtype,
-        generator=generator,
-    )
-    next_sample = (1.0 - next_sigma) * x0 + next_sigma * noise
-    return next_sample.to(sample.dtype), x0
 
 
 def scheduler_metadata(scheduler) -> dict:

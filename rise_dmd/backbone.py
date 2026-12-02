@@ -1,4 +1,4 @@
-"""Shared DMD2 mechanics used by every algorithm file.
+"""Shared DMD2 mechanics used by DMD warm-up and RISE-DMD trainers.
 
 This is a mechanism holder, not a template algorithm: it does not implement
 ``step()``.  Opening a subclass file must still be enough to see the full
@@ -16,16 +16,7 @@ from pathlib import Path
 
 import torch
 from peft import LoraConfig, PeftModel, get_peft_model
-from torch import nn
-from torch.nn import functional as F
-from torch.nn.utils.parametrizations import spectral_norm
-from torch.utils.data import DataLoader, DistributedSampler
 
-from rise_dmd.generator import Generator
-from rise_dmd.losses import apply_teacher_guidance, flow_sigma, expand_sigma, fake_score_loss
-from rise_dmd.models.ema import EMAModuleWrapper
-from rise_dmd.models.model_adapters import create_model_adapter
-from rise_dmd.pipeline.scheduler import scheduler_metadata, set_scheduler_timesteps
 from rise_dmd.checkpoint import (
     CHECKPOINT_FORMAT,
     config_fingerprint,
@@ -34,33 +25,17 @@ from rise_dmd.checkpoint import (
     load_training_state,
     save_checkpoint as write_training_checkpoint,
 )
+from rise_dmd.generator import Generator
+from rise_dmd.losses import apply_teacher_guidance, expand_sigma, fake_score_loss
+from rise_dmd.models.ema import EMAModuleWrapper
+from rise_dmd.models.model_adapters import create_model_adapter
+from rise_dmd.pipeline.scheduler import scheduler_metadata, set_scheduler_timesteps
 from rise_dmd.utils.common import create_autocast_context, sample_sigmas
 
 
 # ---------------------------------------------------------------------------
-# Pure mathematical primitives
+# Optimizer / gradient helpers
 # ---------------------------------------------------------------------------
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-def sample_beta_sigmas(batch_size, alpha, beta, device, sigma_min, sigma_max):
-    distribution = torch.distributions.Beta(
-        torch.as_tensor(alpha, dtype=torch.float32, device=device),
-        torch.as_tensor(beta, dtype=torch.float32, device=device),
-    )
-    return distribution.sample((batch_size,)).clamp(sigma_min, sigma_max)
-
 
 def compute_grad_stats(parameters=None):
     """Incremental gradient-norm collection; avoids concatenating all grads."""
@@ -75,6 +50,41 @@ def compute_grad_stats(parameters=None):
     if not saw_gradient:
         return {}
     return {"grad_norm": total_norm_sq ** 0.5}
+
+
+def resolve_adam_beta1(global_beta1, override):
+    """Resolve a per-adapter Adam beta1 override.
+
+    ``-1.0`` inherits ``train.adam_beta1``. Zero is a meaningful value
+    (DMD-style momentum-free fake-score fitting), so zero cannot be the
+    inherit sentinel.
+    """
+    override = float(override)
+    if override == -1.0:
+        return float(global_beta1)
+    if not 0.0 <= override < 1.0:
+        raise ValueError(
+            "per-adapter adam_beta1 must be -1.0 (inherit) or in [0.0, 1.0)"
+        )
+    return override
+
+
+def override_optimizer_beta1(optimizer, beta1):
+    """Force a resumed optimizer's beta1 after ``load_state_dict``.
+
+    ``torch.optim.Optimizer.load_state_dict`` replaces live param-group
+    hyperparameters with checkpointed values, so a configured beta1 must be
+    re-applied immediately after state loading.
+    """
+    beta1 = float(beta1)
+    if not 0.0 <= beta1 < 1.0:
+        raise ValueError("adam_beta1 override must be in [0.0, 1.0)")
+    raw_optimizer = getattr(optimizer, "optimizer", optimizer)
+    for group in raw_optimizer.param_groups:
+        betas = group.get("betas")
+        if betas is None:
+            continue
+        group["betas"] = (beta1, betas[1])
 
 
 def create_lr_lambda(warmup_steps, total_steps, scheduler_type):
@@ -92,26 +102,6 @@ def create_lr_lambda(warmup_steps, total_steps, scheduler_type):
     return lr_lambda
 
 
-@torch.no_grad()
-def ema_update_parameters(target_params, source_params, decay: float) -> None:
-    if not 0.0 <= decay <= 1.0:
-        raise ValueError(f"EMA decay must be in [0, 1], got {decay}")
-    if len(target_params) != len(source_params):
-        raise ValueError(
-            f"EMA parameter count mismatch: {len(target_params)} != {len(source_params)}"
-        )
-    for index, (target, source) in enumerate(zip(target_params, source_params)):
-        if target.shape != source.shape:
-            raise ValueError(
-                f"EMA parameter {index} shape mismatch: {target.shape} != {source.shape}"
-            )
-        target.mul_(decay).add_(
-            source.to(device=target.device, dtype=target.dtype),
-            alpha=1.0 - decay,
-        )
-        target.requires_grad_(False)
-
-
 def patch_model_for_pipeline(wrapped_model, unwrapped_model):
     """Copy attributes DDP/FSDP wrappers do not proxy onto the wrapper."""
     for attr in ("config", "dtype", "in_channels"):
@@ -125,14 +115,27 @@ def patch_model_for_pipeline(wrapped_model, unwrapped_model):
             setattr(wrapped_model, attr, getattr(unwrapped_model, attr))
 
 
-
-
-
-
-
-
-
-
+def validate_student_lora_metadata(state: dict, peft_config) -> None:
+    """Reject silent LoRA rank/alpha/target_modules mismatches on inference load."""
+    lora = state.get("lora")
+    if not isinstance(lora, dict):
+        return
+    if "rank" in lora and int(lora["rank"]) != int(peft_config.r):
+        raise RuntimeError(
+            f"checkpoint LoRA rank {lora['rank']} does not match model rank {peft_config.r}"
+        )
+    if "alpha" in lora and int(lora["alpha"]) != int(peft_config.lora_alpha):
+        raise RuntimeError(
+            f"checkpoint LoRA alpha {lora['alpha']} does not match model alpha {peft_config.lora_alpha}"
+        )
+    if "target_modules" in lora:
+        expected_targets = set(peft_config.target_modules)
+        recorded_targets = set(lora["target_modules"])
+        if recorded_targets != expected_targets:
+            raise RuntimeError(
+                f"checkpoint LoRA target_modules {sorted(recorded_targets)} "
+                f"do not match model target_modules {sorted(expected_targets)}"
+            )
 
 
 @dataclass(frozen=True)
@@ -162,12 +165,8 @@ class BaseTrainer(Generator):
         self.algorithm_state = {}
         self.optimizers = {}
         self.schedulers = {}
+        self.resolved_adam_beta1 = {}
         self.ema = None
-        self.fake_score_ema = None
-        self.discriminator = None
-        self.discriminator_optimizer = None
-        self.real_loader = None
-        self.real_iter = None
         self.pipeline = None
         self.transformer = None
         self.model_adapter = None
@@ -259,9 +258,6 @@ class BaseTrainer(Generator):
         )
         self.fake_params = self._collect_adapter_params("fake_score")
         self.adapter_params["fake_score"] = self.fake_params
-        if getattr(self.config.dmd, "teacher_lora_path", ""):
-            from rise_dmd.training.frozen_teacher import install_teacher
-            install_teacher(self)
         self.transformer.set_adapter("default")
         if self.config.student.gradient_checkpointing:
             from torch.utils.checkpoint import checkpoint
@@ -269,15 +265,31 @@ class BaseTrainer(Generator):
             self.transformer.base_model.model.enable_gradient_checkpointing(
                 partial(checkpoint, use_reentrant=True)
             )
+        self.resolved_adam_beta1 = {
+            "student": self._adapter_beta1(self.config.student.adam_beta1),
+            "fake_score": self._adapter_beta1(self.config.fake_score.adam_beta1),
+        }
         self.optimizers["student"] = self._make_optimizer(
-            self.student_params, self.config.student.learning_rate
+            self.student_params,
+            self.config.student.learning_rate,
+            beta1=self.resolved_adam_beta1["student"],
         )
         self.optimizers["fake_score"] = self._make_optimizer(
-            self.fake_params, self.config.fake_score.learning_rate
+            self.fake_params,
+            self.config.fake_score.learning_rate,
+            beta1=self.resolved_adam_beta1["fake_score"],
         )
         self.schedulers = {
-            name: self._make_scheduler(optimizer)
-            for name, optimizer in self.optimizers.items()
+            "student": self._make_scheduler(
+                self.optimizers["student"],
+                warmup_steps=int(getattr(self.config.student, "warmup_steps", 0)),
+                scheduler_type=str(getattr(self.config.student, "lr_scheduler_type", "constant")),
+            ),
+            "fake_score": self._make_scheduler(
+                self.optimizers["fake_score"],
+                warmup_steps=int(getattr(self.config.fake_score, "warmup_steps", 0)),
+                scheduler_type=str(getattr(self.config.fake_score, "lr_scheduler_type", "constant")),
+            ),
         }
 
     def _finish_setup(self):
@@ -287,16 +299,10 @@ class BaseTrainer(Generator):
             for parameter in params:
                 parameter.requires_grad_(True)
         prepare_items = [self.transformer, *[self.optimizers[name] for name in self.optimizers]]
-        has_discriminator = self.discriminator is not None
-        if has_discriminator:
-            prepare_items.extend([self.discriminator, self.discriminator_optimizer])
         prepared = list(self.accelerator.prepare(*prepare_items))
         self.transformer = prepared.pop(0)
         for name in list(self.optimizers):
             self.optimizers[name] = prepared.pop(0)
-        if has_discriminator:
-            self.discriminator = prepared.pop(0)
-            self.discriminator_optimizer = prepared.pop(0)
         self._unwrapped_transformer = None
         patch_model_for_pipeline(self.transformer, self._unwrapped())
         self.pipeline.transformer = self.transformer
@@ -306,14 +312,6 @@ class BaseTrainer(Generator):
                 decay=self.config.student.ema_decay,
                 update_step_interval=1,
                 device=self.device,
-            )
-        if bool(getattr(self.config.fake_score, "ema", False)):
-            self.fake_score_ema = EMAModuleWrapper(
-                self.fake_params,
-                decay=float(self.config.fake_score.ema_decay),
-                update_step_interval=1,
-                device=self.device,
-                warmup=False,
             )
         batch_size = int(self.config.sample.per_device_batch_size)
         negative = self.model_adapter.compute_negative_embeddings(
@@ -331,19 +329,49 @@ class BaseTrainer(Generator):
         self.transformer.set_adapter(name)
         return [parameter for parameter in self.transformer.parameters() if parameter.requires_grad]
 
-    def _make_optimizer(self, parameters, lr):
+    def _make_optimizer(self, parameters, lr, *, beta1=None):
+        if beta1 is None:
+            beta1 = float(self.config.train.adam_beta1)
         return torch.optim.AdamW(
             parameters,
             lr=float(lr),
-            betas=(self.config.train.adam_beta1, self.config.train.adam_beta2),
+            betas=(float(beta1), self.config.train.adam_beta2),
             weight_decay=self.config.train.adam_weight_decay,
             eps=self.config.train.adam_epsilon,
         )
 
-    def _make_scheduler(self, optimizer):
+    def _adapter_beta1(self, override):
+        """Resolve one adapter's effective Adam beta1."""
+        return resolve_adam_beta1(self.config.train.adam_beta1, override)
+
+    def _live_adam_beta1(self, name):
+        """Read one optimizer's actual beta1 from its live param groups."""
+        optimizer = self.optimizers.get(name)
+        if optimizer is None:
+            return float("nan")
+        raw_optimizer = getattr(optimizer, "optimizer", optimizer)
+        for group in raw_optimizer.param_groups:
+            betas = group.get("betas")
+            if betas is not None:
+                return float(betas[0])
+        return float("nan")
+
+    def _reapply_resolved_adam_beta1(self, names=None):
+        """Restore configured beta1 after any optimizer state load."""
+        resolved = getattr(self, "resolved_adam_beta1", None)
+        if not resolved:
+            return
+        for name, beta1 in resolved.items():
+            if names is not None and name not in names:
+                continue
+            optimizer = self.optimizers.get(name)
+            if optimizer is not None:
+                override_optimizer_beta1(optimizer, beta1)
+
+    def _make_scheduler(self, optimizer, *, warmup_steps=0, scheduler_type="constant"):
         return torch.optim.lr_scheduler.LambdaLR(
             optimizer,
-            create_lr_lambda(0, int(self.config.train.max_steps), "constant"),
+            create_lr_lambda(int(warmup_steps), int(self.config.train.max_steps), str(scheduler_type)),
         )
 
     def _unwrapped(self):
@@ -372,9 +400,6 @@ class BaseTrainer(Generator):
         self.transformer.set_adapter("default")
         return params
 
-
-
-
     # -- adapter routing -----------------------------------------------------
 
     def _activate(self, name, *, trainable):
@@ -384,8 +409,6 @@ class BaseTrainer(Generator):
             enable = bool(trainable and adapter_name == name)
             for parameter in params:
                 parameter.requires_grad_(enable)
-        for parameter in getattr(self, "distillation_teacher_params", ()):
-            parameter.requires_grad_(False)
 
     def _model_forward(self, hidden_states, timestep, **model_kwargs):
         return self.model_adapter.model_forward(
@@ -401,11 +424,6 @@ class BaseTrainer(Generator):
         return result.detach()
 
     def teacher(self, hidden_states, timestep, **model_kwargs):
-        if getattr(self, "distillation_teacher_params", None):
-            result = self.forward("distillation_teacher", hidden_states, timestep,
-                                  requires_grad=False, **model_kwargs)
-            self._activate("default", trainable=False)
-            return result
         unwrapped = self._unwrapped()
         with torch.no_grad(), unwrapped.disable_adapter():
             result = self._model_forward(hidden_states, timestep, **model_kwargs)
@@ -414,39 +432,12 @@ class BaseTrainer(Generator):
 
     def teacher_cfg(self, hidden_states, timestep, cond_kwargs, uncond_kwargs):
         unwrapped = self._unwrapped()
-        if getattr(self, "distillation_teacher_params", None):
-            self._activate("distillation_teacher", trainable=False)
-            with torch.no_grad():
-                uncond, cond = self.model_adapter.model_forward_cfg_batched(
-                    self.transformer, hidden_states, timestep, cond_kwargs, uncond_kwargs
-                )
-            self._activate("default", trainable=False)
-            return uncond.detach(), cond.detach()
         with torch.no_grad(), unwrapped.disable_adapter():
             uncond, cond = self.model_adapter.model_forward_cfg_batched(
                 self.transformer, hidden_states, timestep, cond_kwargs, uncond_kwargs
             )
         self._activate("default", trainable=False)
         return uncond.detach(), cond.detach()
-
-    def _scaled_adapter_forward(
-        self, adapter_name, hidden_states, timestep, scale, **model_kwargs
-    ):
-        """Return ``teacher + scale * (adapter - teacher)``. ``scale=0`` is frozen teacher.
-
-        ``scale`` multiplies the default PEFT LoRA residual of ``adapter_name``.
-        Used by DMDR; PEFT scaling internals stay in this method.
-        """
-        scale = float(scale)
-        base = self.teacher(hidden_states, timestep, **model_kwargs)
-        if scale == 0.0:
-            return base
-        adapted = self.forward(
-            adapter_name, hidden_states, timestep, requires_grad=False, **model_kwargs
-        )
-        if scale == 1.0:
-            return adapted
-        return base + scale * (adapted - base)
 
     # -- rollout and sampling ------------------------------------------------
 
@@ -463,9 +454,12 @@ class BaseTrainer(Generator):
         for encoder in encoders:
             encoder.to(device=device)
         target = torch.device(device)
-        if any(p.device.type != target.type or
-               (target.index is not None and p.device.index != target.index)
-               for encoder in encoders for p in encoder.parameters()):
+        if any(
+            p.device.type != target.type
+            or (target.index is not None and p.device.index != target.index)
+            for encoder in encoders
+            for p in encoder.parameters()
+        ):
             raise RuntimeError("text encoder placement did not reach its target device")
         if cuda:
             torch.cuda.synchronize(self.device)
@@ -487,12 +481,6 @@ class BaseTrainer(Generator):
             embeds.to(self.dtype), pooled.to(self.dtype)
         )
 
-    def slice_kwargs(self, kwargs, batch_size):
-        return {
-            key: value[:batch_size] if torch.is_tensor(value) else value
-            for key, value in kwargs.items()
-        }
-
     def negative_prompt_kwargs(self, batch_size):
         """Broadcast the cached empty prompt to an arbitrary training batch."""
         batch_size = int(batch_size)
@@ -507,7 +495,6 @@ class BaseTrainer(Generator):
             for key, value in self.negative_kwargs.items()
         }
 
-
     def sample_target_index(self, num_steps):
         target = torch.empty((), device=self.device, dtype=torch.long)
         if self.accelerator.is_main_process:
@@ -515,10 +502,6 @@ class BaseTrainer(Generator):
         if torch.distributed.is_initialized():
             torch.distributed.broadcast(target, 0)
         return int(target.item())
-
-
-
-
 
     # -- DMD / fake-score helpers --------------------------------------------
 
@@ -610,7 +593,6 @@ class BaseTrainer(Generator):
             "prediction": prediction,
         }
 
-
     # -- optimizer / metric helpers ------------------------------------------
 
     def _sync_context(self, sync, module=None):
@@ -623,29 +605,24 @@ class BaseTrainer(Generator):
             self.transformer.train()
         for optimizer in self.optimizers.values():
             optimizer.zero_grad()
-        if self.discriminator_optimizer is not None:
-            self.discriminator_optimizer.zero_grad()
 
     def _clip_and_step(self, name, parameters):
-        minimal = (getattr(self.config, "method", None) == "dmd" and
-                   getattr(self.config.train, "logging_profile", "standard") == "minimal")
-        alternating = (getattr(self.config, "method", None) == "rise_dmd" and
-                       getattr(self.config.rise, "mode", None) == "alternating_reward_dmd")
-        minimal = minimal or alternating
+        minimal = (
+            getattr(self.config, "method", None) == "dmd"
+            and getattr(self.config.train, "logging_profile", "standard") == "minimal"
+        )
         if minimal:
             parameters = list(parameters)
             if not any(parameter.grad is not None for parameter in parameters):
                 raise RuntimeError(f"{name} loss did not produce gradients")
-            # BF16 DDP: clipping already computes the unscaled, pre-clip norm.
             grad_norm = self.accelerator.clip_grad_norm_(
-                parameters, self.config.train.max_grad_norm)
+                parameters, self.config.train.max_grad_norm
+            )
             if grad_norm is None:
                 raise RuntimeError("minimal DMD requires a clipping norm")
             grad_norm = float(grad_norm)
             if not math.isfinite(grad_norm):
                 raise FloatingPointError(f"nonfinite {name} gradient norm")
-            if alternating and grad_norm <= 0.0:
-                raise RuntimeError(f"zero {name} gradient norm in alternating training")
         else:
             stats = compute_grad_stats(parameters)
             grad_norm = stats.get("grad_norm")
@@ -657,18 +634,11 @@ class BaseTrainer(Generator):
         self.optimizers[name].step()
         self.schedulers[name].step()
         self.optimizers[name].zero_grad()
-        if name == "fake_score":
-            self._update_fake_score_ema()
         return float(grad_norm)
-
 
     def _update_student_ema(self, global_step):
         if self.ema is not None:
             self.ema.step(self.student_params, global_step + 1)
-
-    def _update_fake_score_ema(self):
-        if self.fake_score_ema is not None:
-            self.fake_score_ema.step(self.fake_params, 0)
 
     def _mean_scalars(self, records):
         """Average metrics over local groups, then over distributed ranks."""
@@ -723,10 +693,17 @@ class BaseTrainer(Generator):
 
     # -- checkpoint / resume -------------------------------------------------
 
+    def _student_lora_metadata(self) -> dict:
+        unwrapped = self._unwrapped()
+        peft_cfg = unwrapped.peft_config["default"]
+        return {
+            "rank": int(peft_cfg.r),
+            "alpha": int(peft_cfg.lora_alpha),
+            "target_modules": sorted(peft_cfg.target_modules),
+            "include_ff": bool(self.config.student.lora_include_ff),
+        }
+
     def save_checkpoint(self, path, global_step, runtime_state=None):
-        discriminator = None
-        if self.discriminator is not None:
-            discriminator = self.accelerator.unwrap_model(self.discriminator)
         write_training_checkpoint(
             path,
             model=self._unwrapped(),
@@ -736,18 +713,18 @@ class BaseTrainer(Generator):
                 "method": self.config.method,
                 "base_model": self.config.base_model,
                 "global_step": int(global_step),
+                "resolution": [int(self.config.height), int(self.config.width)],
+                "prompt_encoding": str(self.config.prompt_encoding),
+                "max_sequence_length": int(self.config.max_sequence_length),
+                "lora": self._student_lora_metadata(),
                 "scheduler": scheduler_metadata(self.pipeline.scheduler),
                 "config_fingerprint": config_fingerprint(self.config),
                 **self.algorithm_state,
             },
             optimizers=self.optimizers,
             schedulers=self.schedulers,
-            discriminator=discriminator,
-            discriminator_optimizer=self.discriminator_optimizer,
             ema=self.ema,
-            fake_score_ema=self.fake_score_ema,
             reward_fake_ema=getattr(self, "reward_fake_ema", None),
-            surrogate_old_ema=getattr(self, "surrogate_old_ema", None),
             runtime_state=runtime_state,
         )
 
@@ -759,9 +736,6 @@ class BaseTrainer(Generator):
             expected_method=self.config.method,
             expected_base_model=self.config.base_model,
         )
-        expected_teacher = self.algorithm_state.get("distillation_teacher")
-        if state.get("distillation_teacher") != expected_teacher:
-            raise RuntimeError("checkpoint distillation teacher identity mismatch")
         for key in self.required_state_keys:
             if key not in state:
                 raise RuntimeError(f"checkpoint is missing required state key {key!r}")
@@ -770,16 +744,10 @@ class BaseTrainer(Generator):
             path,
             optimizers=self.optimizers,
             schedulers=self.schedulers,
-            discriminator=(
-                None if self.discriminator is None
-                else self.accelerator.unwrap_model(self.discriminator)
-            ),
-            discriminator_optimizer=self.discriminator_optimizer,
             ema=self.ema,
-            fake_score_ema=self.fake_score_ema,
             reward_fake_ema=getattr(self, "reward_fake_ema", None),
-            surrogate_old_ema=getattr(self, "surrogate_old_ema", None),
         )
+        self._reapply_resolved_adam_beta1()
         return int(state["global_step"])
 
     def initialize_from_checkpoint(self, path):
@@ -797,17 +765,19 @@ class BaseTrainer(Generator):
             optimizers=self.optimizers,
             schedulers=self.schedulers,
             ema=self.ema,
-            fake_score_ema=self.fake_score_ema,
         )
+        self._reapply_resolved_adam_beta1(names=("student", "fake_score"))
         return int(state["global_step"])
 
     def load_student_adapter(self, path, *, expected_method=None):
-        """Load the shared student adapter, optionally from another method."""
-        load_adapters(
+        """Load the shared student adapter, validating recorded LoRA metadata."""
+        state = load_adapters(
             path,
             self._unwrapped(),
             adapters=("default",),
             expected_method=expected_method or self.config.method,
             expected_base_model=self.config.base_model,
         )
+        validate_student_lora_metadata(state, self._unwrapped().peft_config["default"])
         self._activate("default", trainable=False)
+        return state

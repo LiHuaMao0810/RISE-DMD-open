@@ -1,13 +1,26 @@
 [build-system]
 requires = ["setuptools>=64"]
 build-backend = "setuptools.build_meta"
+
 [project]
 name = "rise-dmd"
 version = "0.1.0"
+description = "RISE-DMD: Reward-Improved Self-Evolving Distribution Matching Distillation for Black-Box Reward Optimization"
+readme = "README.md"
+license = {file = "LICENSE"}
 requires-python = ">=3.10"
 dynamic = ["dependencies"]
+
+[project.urls]
+Repository = "https://github.com/LiHuaMao0810/RISE-DMD-open"
+
+[project.optional-dependencies]
+rewards = ["hpsv2", "open-clip-torch", "opencv-python", "pandas", "scipy"]
+dev = ["pytest>=7,<9"]
+
 [tool.setuptools.dynamic]
 dependencies = {file = ["requirements.txt"]}
+
 [tool.setuptools.packages.find]
 include = ["configs", "configs.*", "rise_dmd*"]
 

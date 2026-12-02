@@ -40,11 +40,10 @@ student:
 fake_score:
   gradient_checkpointing: true
   learning_rate: 2.0e-05
+  adam_beta1: 0.0
   lr_scheduler_type: constant
 rise:
   mode: joint_buffer_nft_dmd
-  trajectory_state_sampling: uniform
-  rollouts_per_reward_update: 1
   reward: multi
   reward_weights:
     clipscore: 1.0
@@ -52,10 +51,7 @@ rise:
     ocr: 1.0
     pickscore: 1.0
   reward_fake_lr: 5.0e-05
-  reward_fake_ema_schedule: dynamic
   reward_fake_ema_decay_type: type1
-  nft_old_source: reward_fake_ema
-  reward_score_loss: diffusion_nft
   advantage_normalization: group_std
   advantage_clip_max: 3.0
   beta: 1.0
@@ -68,11 +64,9 @@ rise:
   vae_decode_batch_size_per_device: 6
   train_batch_size_per_device: 12
   joint_train_timesteps: 2
-  reward_train_timesteps: 0
   nft_inner_steps: 1
   field_time_sampling: shifted_uniform
   field_time_shift: 3.0
   text_encoder_offload: true
-  reward_scorer_offload: false
   metrics_profile: compact
   reward_target: shaped

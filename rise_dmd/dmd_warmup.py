@@ -82,6 +82,8 @@ class DMDWarmupTrainer(BaseTrainer):
         metrics = self._mean_scalars(records)
         metrics["student_grad_norm"] = student_grad_norm
         metrics["fake_score_grad_norm"] = fake_grad_norm
+        metrics["adam_beta1_student"] = self._live_adam_beta1("student")
+        metrics["adam_beta1_fake_score"] = self._live_adam_beta1("fake_score")
         metrics["student_updates"] = float(update_student)
         metrics["fake_score_updates"] = 1.0
         metrics["student_backwards"] = float(group_count if update_student else 0)

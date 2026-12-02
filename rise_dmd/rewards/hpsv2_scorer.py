@@ -167,25 +167,3 @@ class HPSv2Scorer(nn.Module):
         hps_score = torch.diagonal(logits_per_image, 0)
         return hps_score.contiguous()
 
-
-def main():
-    scorer = HPSv2Scorer(dtype=torch.float32, device="cuda")
-
-    images = [
-        "test_cases/nasa.jpg",
-        "test_cases/hello world.jpg",
-    ]
-    pil_images = [Image.open(img) for img in images]
-    prompts = [
-        'An astronaut’s glove floating in zero-g with "NASA 2049" on the wrist',
-        'New York Skyline with "Hello World" written with fireworks on the sky',
-    ]
-    images = [np.array(img) for img in pil_images]
-    images = np.array(images)
-    images = images.transpose(0, 3, 1, 2)  # NHWC -> NCHW
-    images = torch.tensor(images, dtype=torch.uint8) / 255.0
-    print(scorer(images, prompts))
-
-
-if __name__ == "__main__":
-    main()

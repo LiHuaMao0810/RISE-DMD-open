@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Runtime shell for RISE-DMD training. Method logic lives in ``rise_dmd.training``."""
+"""Runtime shell for RISE-DMD training. Method logic lives in ``rise_dmd``."""
 
 from __future__ import annotations
 
@@ -43,7 +43,6 @@ def parse_args():
     parser.add_argument("--benchmark-steps", type=int, default=0)
     parser.add_argument("--benchmark-warmup-steps", type=int, default=0)
     parser.add_argument("--benchmark-save-final-checkpoint", action="store_true")
-    parser.add_argument("--benchmark-rollout-only", action="store_true")
     return parser.parse_args()
 
 
@@ -136,13 +135,7 @@ RISE_COMPACT_METRIC_KEYS = frozenset({
     "text_encoder_offload_seconds", "text_encoder_restore_seconds",
     "text_encoder_allocated_before_offload", "text_encoder_allocated_after_offload",
     "text_encoder_allocated_after_restore", "text_encoder_gpu_restored",
-    "reward_scorer_offload_seconds", "reward_scorer_restore_seconds",
-    "reward_scorer_allocated_before_offload", "reward_scorer_allocated_after_offload",
-    "reward_scorer_allocated_after_restore", "reward_scorer_gpu_restored",
     "phase",
-    "sparse_completed_globals", "sparse_completed_rollouts", "rollout_rounds", "scored_rollout_samples", "reward_observed_subround",
-    "alternating_completed_globals", "alternating_completed_dmd_rounds",
-    "reward_rollout_samples", "dmd_training_samples",
     "buffer_groups",
     "buffer_local_samples",
     "reward",
@@ -158,7 +151,6 @@ RISE_COMPACT_METRIC_KEYS = frozenset({
     "nft_advantage_clip_fraction",
     "nft_advantage_abs_mean",
     "nft_preference_strength",
-    "prompt_reward_informative_fraction",
     "fake_score_loss",
     "reward_fake_loss",
     "policy_loss",
@@ -166,16 +158,6 @@ RISE_COMPACT_METRIC_KEYS = frozenset({
     "online_reference_mse",
     "online_old_mse",
     "reward_fake_vs_v_old_mse_pre_nft",
-    "reward_fake_vs_fake_score_mse_pre_nft",
-    "reward_field_loss",
-    "reward_weight_mode",
-    "reward_weighted_fm_loss",
-    "reward_weight_mean",
-    "reward_weight_raw_mean",
-    "reward_weight_min",
-    "reward_weight_max",
-    "reward_weight_effective_sample_fraction",
-    "reward_weighted_prediction_error",
     "reward_delta_v_rms",
     "reward_dmd_loss",
     "reward_dmd_weight",
@@ -194,8 +176,9 @@ RISE_COMPACT_METRIC_KEYS = frozenset({
     "reward_optimizer_step",
     "reward_fake_ema_decay_current",
     "reward_fake_ema_decay_type",
-    "nft_old_source_reward_fake_ema",
-    "nft_old_source_fake_score",
+    "adam_beta1_student",
+    "adam_beta1_fake_score",
+    "adam_beta1_reward_fake",
     "reward_fake_learning_rate",
     "fake_score_learning_rate",
     "reward_fake_updates",
@@ -204,8 +187,6 @@ RISE_COMPACT_METRIC_KEYS = frozenset({
     "fake_score_backwards",
     "fit_backwards",
     "field_train_timesteps",
-    "fake_field_train_timesteps",
-    "reward_field_train_timesteps",
     "student_updated",
     "student_updates",
     "student_backwards",
@@ -379,11 +360,6 @@ def main():
     record_compute = bool(getattr(config.train, "record_compute_cost", False))
     if record_compute and args.benchmark_steps:
         raise ValueError("compute-cost accounting cannot use short-run benchmark mode")
-    rollout_only = bool(getattr(args, "benchmark_rollout_only", False))
-    if rollout_only and (config.method != "rise_dmd" or args.benchmark_steps != 1
-                         or args.benchmark_warmup_steps != 0
-                         or getattr(args, "benchmark_save_final_checkpoint", False)):
-        raise ValueError("rollout-only probe requires RISE, zero warmup, one probe and no save")
     if args.dry_run:
         print(yaml.safe_dump(config.to_dict(), sort_keys=False))
         return
@@ -497,18 +473,27 @@ def main():
         run_dir.mkdir(parents=True, exist_ok=True)
         resolved = config.to_dict()
         resolved["runtime_scheduler"] = scheduler_metadata(method.pipeline.scheduler)
+        if hasattr(method, "_live_adam_beta1"):
+            resolved["runtime_adam_beta1"] = {
+                name: method._live_adam_beta1(name)
+                for name in sorted(getattr(method, "optimizers", {}) or {})
+            }
         (run_dir / "config.yaml").write_text(
             yaml.safe_dump(resolved, sort_keys=False), encoding="utf-8"
         )
     accelerator.wait_for_everyone()
 
-    if (config.method == "rise_dmd" and config.data.prompt_type == "general_ocr"
-            and getattr(config.rise, "mode", "") in {"alternating_reward_dmd", "joint_buffer_sparse_reward", "joint_buffer_nft_dmd"}):
-        snapshot = {"policy": config.initialize_runtime_state,
-                    "seed": int(config.seed) + int(accelerator.process_index),
-                    "sampler_pointer": prompt_sampler.state_dict()["pointer"],
-                    "dataset_size": len(prompt_dataset), "global_step": global_step}
-        (run_dir / f"initial-runtime.rank-{accelerator.process_index:02d}.json").write_text(json.dumps(snapshot, indent=2))
+    if config.method == "rise_dmd" and config.data.prompt_type == "general_ocr":
+        snapshot = {
+            "policy": config.initialize_runtime_state,
+            "seed": int(config.seed) + int(accelerator.process_index),
+            "sampler_pointer": prompt_sampler.state_dict()["pointer"],
+            "dataset_size": len(prompt_dataset),
+            "global_step": global_step,
+        }
+        (run_dir / f"initial-runtime.rank-{accelerator.process_index:02d}.json").write_text(
+            json.dumps(snapshot, indent=2)
+        )
 
     if config.sample.preview_initial:
         if not config.sample.fixed_preview_manifest:
@@ -528,7 +513,6 @@ def main():
         cost.transition("training")
 
     groups_per_step = int(config.train.groups_per_step)
-    alternating = (config.method == "rise_dmd" and getattr(config.rise, "mode", "joint_buffer_nft_dmd") == "alternating_reward_dmd")
     benchmark_rows = []
     benchmark_iterations = 0
     loading_seconds = time.perf_counter() - loading_started
@@ -567,27 +551,12 @@ def main():
                 print(f"benchmark_begin iteration={benchmark_iterations + 1}", flush=True)
             step_started = time.perf_counter()
         groups = []
-        sparse_rounds = (int(config.rise.rollouts_per_reward_update)
-                         if getattr(getattr(config, "rise", None), "mode", "") == "joint_buffer_sparse_reward" else 1)
-        for group_offset in range(groups_per_step * sparse_rounds):
-            if not alternating:
-                prompt_sampler.set_epoch(
-                    global_step * groups_per_step * sparse_rounds + group_offset
-                )
+        for group_offset in range(groups_per_step):
+            prompt_sampler.set_epoch(global_step * groups_per_step + group_offset)
             groups.append(next(prompt_iter))
 
-        alternating = (config.method == "rise_dmd" and getattr(config.rise, "mode", "joint_buffer_nft_dmd") == "alternating_reward_dmd")
-        dmd_groups = None
-        if alternating:
-            dmd_groups = []
-            for _ in range(int(config.rise.alternating_dmd_rounds)):
-                indices = prompt_sampler.draw_mixed_batch(int(config.rise.train_batch_size_per_device))
-                dmd_groups.append(prompt_dataset.collate_fn([prompt_dataset[i] for i in indices]))
-
         try:
-            metrics = (method.rollout_probe(groups, global_step) if rollout_only
-                       else method.step(groups, global_step, dmd_groups=dmd_groups) if alternating
-                       else method.step(groups, global_step))
+            metrics = method.step(groups, global_step)
             if config.train.record_step_health or minimal_logging or record_compute:
                 for name, value in metrics.items():
                     if torch.is_tensor(value):
@@ -636,8 +605,7 @@ def main():
                 except Exception:
                     pass  # Failure telemetry must never mask the original error.
             raise
-        if not rollout_only:
-            global_step += 1
+        global_step += 1
         runtime_metrics = {}
         if cost is not None:
             cost.update_counts(global_step, metrics)
@@ -681,31 +649,19 @@ def main():
                 metrics.get("text_encoder_allocated_after_offload", 0.0),
                 metrics.get("text_encoder_allocated_after_restore", 0.0),
             ]
-            reward_transfer = bool(getattr(getattr(config, "rise", None), "reward_scorer_offload", False))
-            if reward_transfer:
-                values.extend(metrics.get(key, 0.0) for key in (
-                    "reward_scorer_offload_seconds", "reward_scorer_restore_seconds",
-                    "reward_scorer_allocated_before_offload", "reward_scorer_allocated_after_offload",
-                    "reward_scorer_allocated_after_restore"))
             for phase in phases.values():
                 values.extend(phase[key] for key in ("seconds", "allocated_bytes", "reserved_bytes"))
             local_measurement = torch.tensor(values, dtype=torch.float64, device=accelerator.device)
             gathered = accelerator.gather(local_measurement).reshape(-1, len(values))
-            seconds, ranks = rank_measurements(gathered.cpu().tolist(), phase_names,
-                                              reward_transfer=reward_transfer)
+            seconds, ranks = rank_measurements(gathered.cpu().tolist(), phase_names)
             row = {
                 "step": global_step, "iteration": benchmark_iterations + 1,
-                "benchmark_mode": "rollout_only" if rollout_only else "full_step",
+                "benchmark_mode": "full_step",
                 "warmup": benchmark_iterations < args.benchmark_warmup_steps,
                 "seconds": seconds, "ranks": ranks,
                 "update_counts": jsonable({key: value for key, value in metrics.items()
                     if key.endswith(("_updates", "_backwards"))}),
             }
-            if rollout_only:
-                # Outside the measured interval; no extra model calls or RNG.
-                (run_dir / f"benchmark_probe.rank-{accelerator.process_index:02d}.json").write_text(
-                    json.dumps({"step": global_step, **jsonable(metrics)}, indent=2) + "\n"
-                )
             if int(config.sample.group_size) == 1:
                 # CPU fingerprints are deliberately outside seconds_local.
                 prompt_record = {"step": global_step, "rank": accelerator.process_index,
@@ -725,12 +681,10 @@ def main():
                     "requested_measured_steps": args.benchmark_steps,
                     "requested_warmup_steps": args.benchmark_warmup_steps,
                     "periodic_previews_and_checkpoints": False,
-                    "benchmark_mode": "rollout_only" if rollout_only else "full_step",
-                    "completed_method_steps": 0 if rollout_only else benchmark_iterations,
+                    "benchmark_mode": "full_step",
+                    "completed_method_steps": benchmark_iterations,
                     **benchmark_backend,
                 })
-                if rollout_only:
-                    summary["mean_gpu_hours_per_rollout_buffer"] = summary.pop("mean_gpu_hours_per_step")
                 (run_dir / "benchmark_summary.json").write_text(
                     json.dumps(summary, indent=2) + "\n"
                 )
@@ -746,13 +700,14 @@ def main():
             )
             if minimal_logging:
                 keep = {"generator_loss", "fake_score_loss", "student_grad_norm", "fake_score_grad_norm",
+                        "adam_beta1_student", "adam_beta1_fake_score",
                         "student_updated", "student_updates", "fake_score_updates",
                         "student_backwards", "fake_score_backwards"}
                 logged_metrics = {k: v for k, v in logged_metrics.items() if k in keep}
             record = {"step": global_step, **jsonable(logged_metrics), **runtime_metrics}
             with (run_dir / "metrics.jsonl").open("a", encoding="utf-8") as stream:
                 stream.write(json.dumps(record) + "\n")
-            progress = None if rollout_only else training_progress_line(
+            progress = training_progress_line(
                 global_step,
                 record,
                 global_rollout_samples(config, accelerator.num_processes),

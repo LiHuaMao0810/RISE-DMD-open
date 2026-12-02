@@ -9,42 +9,67 @@ from rise_dmd.models.model_adapters import SanaModelAdapter, create_model_adapte
 
 @pytest.fixture(autouse=True)
 def asset_paths(monkeypatch, tmp_path):
-    for key in ('SANA_MODEL_PATH', 'SD35_MODEL_PATH', 'SANA_DMD4000', 'DMD4000',
-                'PICK_DATA', 'OCR_DATA', 'RISE_OUTPUT'):
+    for key in (
+        "SANA_MODEL_PATH",
+        "SD35_MODEL_PATH",
+        "SANA_DMD4000",
+        "DMD4000",
+        "PICK_DATA",
+        "OCR_DATA",
+        "RISE_OUTPUT",
+    ):
         monkeypatch.setenv(key, str(tmp_path / key))
 
 
-@pytest.mark.parametrize('recipe', ['rise_pickapic', 'dmd_warmup_4000'])
+@pytest.mark.parametrize("recipe", ["rise_pickapic", "dmd_warmup_4000"])
 def test_backbone_only_changes(recipe):
-    sd, sana = [get_config(f'configs/{model}/{recipe}.yaml') for model in ('sd35', 'sana')]
+    sd, sana = [get_config(f"configs/{model}/{recipe}.yaml") for model in ("sd35", "sana")]
     assert isinstance(create_model_adapter(sana.base_model, sana), SanaModelAdapter)
     assert (sd.width, sana.width, sana.height, sana.max_sequence_length) == (512, 1024, 1024, 300)
-    if recipe == 'rise_pickapic':
-        assert sana.initialize_from.endswith('/SANA_DMD4000')
+    assert sd.fake_score.adam_beta1 == 0.0
+    assert sana.fake_score.adam_beta1 == 0.0
+    assert sd.student.adam_beta1 == -1.0
+    if recipe == "rise_pickapic":
+        assert sana.initialize_from.endswith("/SANA_DMD4000")
         assert sana.rise.train_batch_size_per_device == 12
         assert sana.train.run_step_origin == 4000 and sana.train.max_steps == 5000
+        assert sd.rise.reward_fake_adam_beta1 == -1.0
     else:
         assert sana.train.max_steps == 4000 and sana.train.student_update_ratio == 5
         assert sana.sample.per_device_batch_size == 12
+
     def shared_settings(config):
         fields = config.to_dict()
-        for key in ('width', 'height', 'base_model', 'prompt_encoding', 'max_sequence_length',
-                    'initialize_from', 'run_name', 'config_source'):
+        for key in (
+            "width",
+            "height",
+            "base_model",
+            "prompt_encoding",
+            "max_sequence_length",
+            "initialize_from",
+            "run_name",
+            "config_source",
+        ):
             del fields[key]
-        del fields['pretrained']['model']
+        del fields["pretrained"]["model"]
         return fields
+
     assert shared_settings(sd) == shared_settings(sana)
 
 
-def test_ocr_training_microbatch():
-    config = get_config('configs/sd35/rise_ocr.yaml')
+def test_ocr_training_microbatch_and_fake_beta1():
+    config = get_config("configs/sd35/rise_ocr.yaml")
     assert config.rise.train_batch_size_per_device == 12
     assert config.sample.per_device_batch_size == 3
     assert config.rise.vae_decode_batch_size_per_device == 6
+    assert config.fake_score.adam_beta1 == 0.0
+    assert config.student.adam_beta1 == -1.0
+    assert config.rise.reward_fake_adam_beta1 == -1.0
 
 
 def test_sana_rejects_sd35_checkpoint(tmp_path):
-    (tmp_path / 'state.json').write_text(json.dumps(dict(format=CHECKPOINT_FORMAT,
-                                                       base_model='sd35_medium', method='dmd')))
-    with pytest.raises(RuntimeError, match='base model'):
-        load_adapters(tmp_path, None, adapters=['default'], expected_base_model='sana_1600m')
+    (tmp_path / "state.json").write_text(
+        json.dumps(dict(format=CHECKPOINT_FORMAT, base_model="sd35_medium", method="dmd"))
+    )
+    with pytest.raises(RuntimeError, match="base model"):
+        load_adapters(tmp_path, None, adapters=["default"], expected_base_model="sana_1600m")

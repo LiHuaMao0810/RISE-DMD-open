@@ -35,3 +35,4 @@ student:
   learning_rate: 2.0e-05
 fake_score:
   learning_rate: 2.0e-05
+  adam_beta1: 0.0

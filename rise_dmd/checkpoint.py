@@ -1,4 +1,4 @@
-"""Adapter-only resumable checkpoints with legacy warm-start support."""
+"""Adapter-only resumable checkpoints and exported inference bundles."""
 
 from __future__ import annotations
 
@@ -16,17 +16,16 @@ from safetensors.torch import load_file, save_file
 CHECKPOINT_FORMAT = "rise_dmd_v3"
 LEGACY_CHECKPOINT_FORMAT = "rise_dmd_v2"
 ADAPTER_FILE_NAMES = {
-    "distillation_teacher": "distillation_teacher.safetensors",
     "default": "student.safetensors",
     "fake_score": "fake_score.safetensors",
     "reward_fake": "reward_fake.safetensors",
-    "surrogate_reward": "surrogate_reward.safetensors",
 }
 LEGACY_ADAPTER_FILE_NAMES = {
     "default": "student.safetensors",
     "fake_score": "fake_teacher.safetensors",
     "reward_fake": "reward_fake.safetensors",
 }
+PEFT_ADAPTER_FILE = "adapter_model.safetensors"
 
 
 def config_fingerprint(config) -> str:
@@ -42,8 +41,8 @@ def _adapter_path(root: Path, adapter: str) -> Path:
     return root / filename
 
 
-def _read_state(path: Path) -> dict:
-    state_path = path / "state.json"
+def read_checkpoint_state(path: Path) -> dict:
+    state_path = Path(path) / "state.json"
     if not state_path.is_file():
         raise RuntimeError(f"checkpoint is missing state.json: {path}")
     return json.loads(state_path.read_text(encoding="utf-8"))
@@ -57,7 +56,23 @@ def _require_format(state: dict) -> None:
         )
 
 
+def resolve_student_adapter_file(root: Path, state: dict | None = None) -> Path:
+    """Resolve the student LoRA safetensors path for training or exported bundles."""
+    root = Path(root)
+    if state is not None and state.get("adapter_file"):
+        candidate = root / str(state["adapter_file"])
+        if candidate.is_file():
+            return candidate
+    for name in ("student.safetensors", PEFT_ADAPTER_FILE):
+        candidate = root / name
+        if candidate.is_file():
+            return candidate
+    return root / "student.safetensors"
+
+
 def _adapter_path_for_state(root: Path, adapter: str, state: dict) -> Path:
+    if adapter == "default":
+        return resolve_student_adapter_file(root, state)
     names = (
         LEGACY_ADAPTER_FILE_NAMES
         if state.get("format") == LEGACY_CHECKPOINT_FORMAT
@@ -98,9 +113,16 @@ def restore_rng_state(state):
 
 
 def save_checkpoint(
-    path, *, model, state, adapters, optimizers, schedulers, discriminator=None,
-    discriminator_optimizer=None, ema=None, fake_score_ema=None,
-    reward_fake_ema=None, surrogate_old_ema=None, runtime_state=None,
+    path,
+    *,
+    model,
+    state,
+    adapters,
+    optimizers,
+    schedulers,
+    ema=None,
+    reward_fake_ema=None,
+    runtime_state=None,
 ):
     path = Path(path)
     path.mkdir(parents=True, exist_ok=True)
@@ -117,25 +139,15 @@ def save_checkpoint(
         {
             "optimizers": {name: optimizer.state_dict() for name, optimizer in optimizers.items()},
             "schedulers": {name: scheduler.state_dict() for name, scheduler in schedulers.items()},
-            "discriminator": None if discriminator is None else discriminator.state_dict(),
-            "discriminator_optimizer": (
-                None if discriminator_optimizer is None else discriminator_optimizer.state_dict()
-            ),
             "ema": None if ema is None else ema.state_dict(),
-            "fake_score_ema": (
-                None if fake_score_ema is None else fake_score_ema.state_dict()
-            ),
             "reward_fake_ema": (
                 None if reward_fake_ema is None else reward_fake_ema.state_dict()
-            ),
-            "surrogate_old_ema": (
-                None if surrogate_old_ema is None else surrogate_old_ema.state_dict()
             ),
             "runtime_state": runtime_state,
         },
         path / "training.pt",
     )
-    (path / "state.json").write_text(json.dumps(state, indent=2), encoding="utf-8")
+    (path / "state.json").write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
 
 
 def load_runtime_state(path):
@@ -150,7 +162,7 @@ def load_adapters(
     path, model, *, adapters, expected_method=None, expected_base_model=None
 ):
     path = Path(path)
-    state = _read_state(path)
+    state = read_checkpoint_state(path)
     _require_format(state)
     if expected_method is not None and state.get("method") != expected_method:
         raise RuntimeError(
@@ -192,13 +204,9 @@ def load_adapters(
 
 
 def load_training_state(
-    path, *, optimizers, schedulers, discriminator=None,
-    discriminator_optimizer=None, ema=None, fake_score_ema=None,
-    reward_fake_ema=None, surrogate_old_ema=None,
+    path, *, optimizers, schedulers, ema=None, reward_fake_ema=None
 ):
-    # These trusted checkpoints include optimizer and RNG Python objects.
-    # PyTorch 2.6 defaults to weights_only=True, which rejects NumPy RNG
-    # state; explicitly use the full loader for our own checkpoint format.
+    # Trusted training checkpoints include optimizer and RNG Python objects.
     payload = torch.load(
         Path(path) / "training.pt", map_location="cpu", weights_only=False
     )
@@ -206,23 +214,14 @@ def load_training_state(
         optimizer.load_state_dict(payload["optimizers"][name])
     for name, scheduler in schedulers.items():
         scheduler.load_state_dict(payload["schedulers"][name])
-    if discriminator is not None and payload["discriminator"] is not None:
-        discriminator.load_state_dict(payload["discriminator"])
-    if discriminator_optimizer is not None and payload["discriminator_optimizer"] is not None:
-        discriminator_optimizer.load_state_dict(payload["discriminator_optimizer"])
-    if ema is not None and payload["ema"] is not None:
+    if ema is not None and payload.get("ema") is not None:
         ema.load_state_dict(payload["ema"])
-    if fake_score_ema is not None and payload.get("fake_score_ema") is not None:
-        fake_score_ema.load_state_dict(payload["fake_score_ema"])
     if reward_fake_ema is not None and payload.get("reward_fake_ema") is not None:
         reward_fake_ema.load_state_dict(payload["reward_fake_ema"])
-    if surrogate_old_ema is not None and payload.get("surrogate_old_ema") is not None:
-        surrogate_old_ema.load_state_dict(payload["surrogate_old_ema"])
 
 
 def load_selected_training_state(
-    path, *, optimizer_names, optimizers, schedulers, ema=None, fake_score_ema=None,
-    reward_fake_ema=None, surrogate_old_ema=None,
+    path, *, optimizer_names, optimizers, schedulers, ema=None, reward_fake_ema=None
 ):
     """Restore shared DMD state while leaving method-specific state fresh."""
     payload = torch.load(
@@ -237,9 +236,5 @@ def load_selected_training_state(
         schedulers[name].load_state_dict(payload["schedulers"][name])
     if ema is not None and payload.get("ema") is not None:
         ema.load_state_dict(payload["ema"])
-    if fake_score_ema is not None and payload.get("fake_score_ema") is not None:
-        fake_score_ema.load_state_dict(payload["fake_score_ema"])
     if reward_fake_ema is not None and payload.get("reward_fake_ema") is not None:
         reward_fake_ema.load_state_dict(payload["reward_fake_ema"])
-    if surrogate_old_ema is not None and payload.get("surrogate_old_ema") is not None:
-        surrogate_old_ema.load_state_dict(payload["surrogate_old_ema"])

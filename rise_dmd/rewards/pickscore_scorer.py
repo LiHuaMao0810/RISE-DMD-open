@@ -102,19 +102,3 @@ class PickScoreScorer(torch.nn.Module):
         # range used by the other components before multi-reward summation.
         return scores / 26
 
-
-# Usage example
-def main():
-    scorer = PickScoreScorer(device="cuda", dtype=torch.float32)
-    images = [
-        "test_cases/nasa.jpg",
-    ]
-    pil_images = [Image.open(img) for img in images]
-    prompts = [
-        'An astronaut’s glove floating in zero-g with "NASA 2049" on the wrist',
-    ]
-    print(scorer(prompts, pil_images))
-
-
-if __name__ == "__main__":
-    main()

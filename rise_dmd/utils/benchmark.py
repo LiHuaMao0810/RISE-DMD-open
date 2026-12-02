@@ -187,11 +187,11 @@ def rank_measurements(values, phase_names=(), *, reward_transfer=False):
 
 def global_rollout_samples(config, world_size):
     """Count images, independently of how many times each prompt is repeated."""
-    rounds = (int(config.rise.rollouts_per_reward_update)
-              if getattr(config, "method", None) == "rise_dmd"
-              and getattr(config.rise, "mode", None) == "joint_buffer_sparse_reward" else 1)
-    return (int(config.train.groups_per_step) * rounds
-            * int(config.sample.per_device_batch_size) * int(world_size))
+    return (
+        int(config.train.groups_per_step)
+        * int(config.sample.per_device_batch_size)
+        * int(world_size)
+    )
 
 
 def benchmark_prompt_record(groups):

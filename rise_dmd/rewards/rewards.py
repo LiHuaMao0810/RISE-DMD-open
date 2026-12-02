@@ -1,34 +1,8 @@
 from PIL import Image
-import io
 import math
 import numpy as np
 import torch
 from collections import defaultdict
-
-
-def jpeg_incompressibility():
-    def _fn(images, prompts, metadata):
-        if isinstance(images, torch.Tensor):
-            images = (images * 255).round().clamp(0, 255).to(torch.uint8).cpu().numpy()
-            images = images.transpose(0, 2, 3, 1)  # NCHW -> NHWC
-        images = [Image.fromarray(image) for image in images]
-        buffers = [io.BytesIO() for _ in images]
-        for image, buffer in zip(images, buffers):
-            image.save(buffer, format="JPEG", quality=95)
-        sizes = [buffer.tell() / 1000 for buffer in buffers]
-        return np.array(sizes), {}
-
-    return _fn
-
-
-def jpeg_compressibility():
-    jpeg_fn = jpeg_incompressibility()
-
-    def _fn(images, prompts, metadata):
-        rew, meta = jpeg_fn(images, prompts, metadata)
-        return -rew / 500, meta
-
-    return _fn
 
 
 def aesthetic_score(device):
@@ -74,22 +48,6 @@ def hpsv2_score(device):
         if not isinstance(images, torch.Tensor):
             images = images.transpose(0, 3, 1, 2)  # NHWC -> NCHW
             images = torch.tensor(images, dtype=torch.uint8) / 255.0
-        scores = scorer(images, prompts)
-        return scores, {}
-
-    _fn._scorer = scorer
-    return _fn
-
-
-def hpsv3_score(device):
-    from rise_dmd.rewards.hpsv3_scorer import HPSv3Scorer
-
-    scorer = HPSv3Scorer(dtype=torch.float32, device=device)
-
-    def _fn(images, prompts, metadata):
-        if not isinstance(images, torch.Tensor):
-            images = images.transpose(0, 3, 1, 2)  # NHWC -> NCHW
-            images = torch.tensor(images, dtype=torch.float32) / 255.0
         scores = scorer(images, prompts)
         return scores, {}
 
@@ -307,12 +265,10 @@ SCORE_FUNCTIONS = {
     "imagereward": imagereward_score,
     "pickscore": pickscore_score,
     "aesthetic": aesthetic_score,
-    "jpeg_compressibility": jpeg_compressibility,
     "unifiedreward": unifiedreward_score_sglang,
     "geneval": geneval_score,
     "clipscore": clip_score,
     "hpsv2": hpsv2_score,
-    "hpsv3": hpsv3_score,
 }
 
 
@@ -345,71 +301,6 @@ def weighted_score_sum(score_details, score_dict):
     if total_scores is None:
         raise ValueError("at least one reward component is required")
     return total_scores
-
-
-class DifferentiableMultiScorer(torch.nn.Module):
-    """Equal-interface tensor scorers for direct reward backpropagation.
-
-    Reward-model parameters stay frozen while gradients are retained with
-    respect to the generated image tensor.  Component scaling is identical to
-    :func:`multi_score`, including PickScore / 26 and CLIPScore / 100.
-    """
-
-    SUPPORTED = {"pickscore", "clipscore", "hpsv2"}
-
-    def __init__(self, device, score_dict):
-        super().__init__()
-        if not score_dict:
-            raise ValueError("score_dict must contain at least one reward")
-        unknown = set(score_dict).difference(self.SUPPORTED)
-        if unknown:
-            raise ValueError(
-                "unsupported differentiable reward scorers: "
-                f"{sorted(unknown)}"
-            )
-        if any(
-            not math.isfinite(float(weight)) or float(weight) <= 0.0
-            for weight in score_dict.values()
-        ):
-            raise ValueError("reward weights must be finite and positive")
-
-        from rise_dmd.rewards.clip_scorer import ClipScorer
-        from rise_dmd.rewards.hpsv2_scorer import HPSv2Scorer
-        from rise_dmd.rewards.pickscore_scorer import PickScoreScorer
-
-        constructors = {
-            "pickscore": lambda: PickScoreScorer(
-                device=device, dtype=torch.float32
-            ),
-            "clipscore": lambda: ClipScorer(device=device),
-            "hpsv2": lambda: HPSv2Scorer(
-                dtype=torch.float32, device=device
-            ),
-        }
-        self.component_names = tuple(score_dict)
-        self.weights = {
-            name: float(score_dict[name]) for name in self.component_names
-        }
-        self.scorers = torch.nn.ModuleDict(
-            {name: constructors[name]() for name in self.component_names}
-        )
-        self.requires_grad_(False)
-        self.eval()
-
-    def forward(self, images, prompts):
-        details = {}
-        total = None
-        for name in self.component_names:
-            scorer = self.scorers[name]
-            if name == "pickscore":
-                scores = scorer(prompts, images)
-            else:
-                scores = scorer(images, prompts)
-            scores = scores.float()
-            details[name] = scores
-            weighted = self.weights[name] * scores
-            total = weighted if total is None else total + weighted
-        return total, details
 
 
 def multi_score(device, score_dict):
@@ -474,34 +365,3 @@ def get_scorer_models(reward_fn):
             models.append((score_name, scorer))
     return models
 
-
-def main():
-    import torchvision.transforms as transforms
-
-    image_paths = [
-        "test_cases/nasa.jpg",
-    ]
-
-    transform = transforms.Compose(
-        [
-            transforms.ToTensor(),  # Convert to tensor
-        ]
-    )
-
-    images = torch.stack([transform(Image.open(image_path).convert("RGB")) for image_path in image_paths])
-    prompts = [
-        'A astronaut’s glove floating in zero-g with "NASA 2049" on the wrist',
-    ]
-    metadata = {}  # Example metadata
-    score_dict = {"unifiedreward": 1.0}
-    # Initialize the multi_score function with a device and score_dict
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    scoring_fn = multi_score(device, score_dict)
-    # Get the scores
-    scores, _ = scoring_fn(images, prompts, metadata)
-    # Print the scores
-    print("Scores:", scores)
-
-
-if __name__ == "__main__":
-    main()

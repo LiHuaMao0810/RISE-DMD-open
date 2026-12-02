@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Generate fixed-NFE samples from a compact RISE-DMD student adapter."""
+"""Generate fixed-NFE samples from a RISE-DMD or DMD student adapter.
+
+Supports both zero-config prompt inference (local directory or Hugging Face
+Hub repository ID) and deterministic batch generation over a prompt directory.
+"""
 
 from __future__ import annotations
 
 import argparse
-import json
 import hashlib
+import json
 import sys
 from pathlib import Path
 
@@ -15,22 +19,58 @@ import torch
 from accelerate import Accelerator
 from PIL import Image
 
-from configs.loader import get_config
+from configs.loader import build_inference_config, get_config
+from rise_dmd.checkpoint import read_checkpoint_state, resolve_student_adapter_file
 from rise_dmd.data.datasets import DATASET_REGISTRY
 from rise_dmd.methods import create_method
 
 
 def parse_args():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--config", required=True)
-    parser.add_argument("--prompt-dir", help="Directory containing a fixed evaluation test.txt")
-    parser.add_argument("--checkpoint", required=True)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--config",
+        default=None,
+        help=(
+            "Optional experiment YAML. When omitted, inference settings are "
+            "inferred directly from the checkpoint's state.json."
+        ),
+    )
+    parser.add_argument(
+        "--base-model",
+        default=None,
+        help="Optional local path or Hugging Face repo ID for the frozen base model.",
+    )
+    parser.add_argument(
+        "--prompt",
+        nargs="+",
+        default=None,
+        help="One or more prompts to generate directly (no test.txt directory required).",
+    )
+    parser.add_argument(
+        "--prompt-dir",
+        help="Directory containing a fixed evaluation test.txt",
+    )
+    parser.add_argument(
+        "--checkpoint",
+        required=True,
+        help="Local checkpoint directory or Hugging Face Hub repo ID.",
+    )
+    parser.add_argument(
+        "--subfolder",
+        default="",
+        help="Optional subfolder inside a checkpoint directory or Hugging Face Hub repo.",
+    )
+    parser.add_argument(
+        "--revision",
+        default=None,
+        help="Optional Hugging Face Hub revision (branch, tag, or commit SHA).",
+    )
     parser.add_argument(
         "--checkpoint-method",
         default="",
         help=(
             "Expected method recorded in the checkpoint. Defaults to the method "
-            "in --config; set explicitly for cross-method student comparisons."
+            "in --config (or state.json when --config is omitted)."
         ),
     )
     parser.add_argument("--nfe", nargs="+", type=int, default=[1, 4])
@@ -47,12 +87,58 @@ def parse_args():
         "--num-samples",
         type=int,
         default=0,
-        help="Global prompt budget. Use 0 (default) for the complete test split.",
+        help="Global prompt budget. Use 0 (default) for all prompts.",
     )
-    parser.add_argument("--sample-indices", nargs="+", type=int, default=None,
-                        help="Explicit ordered test rows for smoke only; preserve original row seeds.")
+    parser.add_argument(
+        "--sample-indices",
+        nargs="+",
+        type=int,
+        default=None,
+        help="Explicit ordered test rows for smoke only; preserve original row seeds.",
+    )
     parser.add_argument("--output-dir", required=True)
     return parser.parse_args()
+
+
+def resolve_checkpoint_path(
+    checkpoint: str, *, subfolder: str = "", revision: str | None = None
+) -> Path:
+    """Resolve a local directory or download a checkpoint from Hugging Face Hub."""
+    local = Path(checkpoint).expanduser()
+    if local.exists():
+        resolved = local / subfolder if subfolder else local
+        if not resolved.is_dir():
+            raise FileNotFoundError(f"checkpoint directory not found: {resolved}")
+        return resolved.resolve()
+
+    from huggingface_hub import snapshot_download
+
+    allow_patterns = [f"{subfolder.rstrip('/')}/*"] if subfolder else None
+    snapshot_dir = Path(
+        snapshot_download(
+            repo_id=str(checkpoint),
+            revision=revision,
+            allow_patterns=allow_patterns,
+        )
+    )
+    resolved = snapshot_dir / subfolder if subfolder else snapshot_dir
+    if not resolved.is_dir():
+        raise FileNotFoundError(
+            f"subfolder {subfolder!r} not found in Hugging Face repo {checkpoint!r}"
+        )
+    return resolved.resolve()
+
+
+class _InlinePromptDataset:
+    def __init__(self, prompts: list[str]):
+        self.prompts = list(prompts)
+        self.file_path = None
+
+    def __len__(self):
+        return len(self.prompts)
+
+    def __getitem__(self, idx):
+        return {"prompt": self.prompts[idx], "metadata": {}}
 
 
 def assigned_indices(total: int, process_index: int, num_processes: int) -> range:
@@ -70,8 +156,13 @@ def select_sample_indices(dataset_size, num_samples, explicit=None):
     if explicit is None:
         return list(range(dataset_size if num_samples <= 0 else min(num_samples, dataset_size)))
     indices = list(explicit)
-    if (not indices or indices != sorted(set(indices)) or indices[0] < 0
-            or indices[-1] >= dataset_size or (num_samples > 0 and len(indices) != num_samples)):
+    if (
+        not indices
+        or indices != sorted(set(indices))
+        or indices[0] < 0
+        or indices[-1] >= dataset_size
+        or (num_samples > 0 and len(indices) != num_samples)
+    ):
         raise ValueError("sample indices must be unique ordered valid test rows matching the budget")
     return indices
 
@@ -120,30 +211,56 @@ def finalize_distributed(accelerator: Accelerator) -> None:
 
 def main():
     args = parse_args()
-    config = get_config(args.config)
+    if args.prompt and args.prompt_dir:
+        raise ValueError("pass either --prompt or --prompt-dir, not both")
+
+    checkpoint = resolve_checkpoint_path(
+        args.checkpoint, subfolder=args.subfolder, revision=args.revision
+    )
+    checkpoint_state = read_checkpoint_state(checkpoint)
+    if args.config:
+        config = get_config(args.config)
+        if args.base_model:
+            config.pretrained.model = str(Path(args.base_model).expanduser())
+        expected_method = args.checkpoint_method or config.method
+    else:
+        config = build_inference_config(checkpoint_state, base_model_path=args.base_model)
+        expected_method = args.checkpoint_method or str(checkpoint_state.get("method", config.method))
+
     base_seed = resolve_eval_seed(config.seed, args.seed)
     accelerator = Accelerator(mixed_precision=config.mixed_precision)
     method = create_method(config, accelerator, args.output_dir)
     method.setup_inference()
-    method.load_student_adapter(
-        args.checkpoint,
-        expected_method=args.checkpoint_method or None,
-    )
+    method.load_student_adapter(checkpoint, expected_method=expected_method)
 
-    dataset = DATASET_REGISTRY[config.data.prompt_type](
-        args.prompt_dir or config.data.prompt_dataset, "test", max_samples=0 if args.sample_indices else args.num_samples
-    )
+    if args.prompt:
+        dataset = _InlinePromptDataset(list(args.prompt))
+    else:
+        prompt_dir = args.prompt_dir or config.data.prompt_dataset
+        dataset = DATASET_REGISTRY[config.data.prompt_type](
+            prompt_dir, "test", max_samples=0 if args.sample_indices else args.num_samples
+        )
     selected = select_sample_indices(len(dataset), args.num_samples, args.sample_indices)
     output = Path(args.output_dir)
     output.mkdir(parents=True, exist_ok=True)
-    checkpoint = Path(args.checkpoint).resolve()
-    adapter_sha = hashlib.sha256((checkpoint / "student.safetensors").read_bytes()).hexdigest()
-    dataset_file = Path(dataset.file_path)
+    adapter_file = resolve_student_adapter_file(checkpoint, checkpoint_state)
+    adapter_sha = hashlib.sha256(adapter_file.read_bytes()).hexdigest()
+    if dataset.file_path is not None:
+        dataset_sha = hashlib.sha256(Path(dataset.file_path).read_bytes()).hexdigest()
+    else:
+        dataset_sha = hashlib.sha256(
+            "\n".join(dataset.prompts).encode("utf-8")
+        ).hexdigest()
+
     identity = {
-        "checkpoint": str(checkpoint), "checkpoint_state": json.loads((checkpoint / "state.json").read_text()),
-        "adapter": "online_student", "adapter_sha256": adapter_sha,
-        "dataset_sha256": hashlib.sha256(dataset_file.read_bytes()).hexdigest(),
-        "config": config.to_dict(), "nfe": args.nfe, "seed": base_seed,
+        "checkpoint": str(checkpoint),
+        "checkpoint_state": checkpoint_state,
+        "adapter": "online_student",
+        "adapter_sha256": adapter_sha,
+        "dataset_sha256": dataset_sha,
+        "config": config.to_dict(),
+        "nfe": args.nfe,
+        "seed": base_seed,
         "num_samples": len(dataset),
     }
     if args.sample_indices is not None:
@@ -164,6 +281,7 @@ def main():
         raise ValueError("all --nfe values must be positive")
     if len(set(args.nfe)) != len(args.nfe):
         raise ValueError("--nfe values must be unique")
+
     records_by_nfe = {nfe: [] for nfe in args.nfe}
     for nfe in args.nfe:
         (output / f"{nfe}nfe").mkdir(parents=True, exist_ok=True)
@@ -186,8 +304,11 @@ def main():
             previous = prior.get((nfe, index))
             if previous is not None:
                 file = output / f"{nfe}nfe" / previous["file"]
-                if (previous["seed"] != sample_seed or previous["prompt"] != prompt
-                        or previous["metadata"] != metadata):
+                if (
+                    previous["seed"] != sample_seed
+                    or previous["prompt"] != prompt
+                    or previous["metadata"] != metadata
+                ):
                     raise ValueError("existing sample metadata does not match fixed sample identity")
                 if file.is_file() and hashlib.sha256(file.read_bytes()).hexdigest() == previous.get("image_sha256"):
                     records_by_nfe[nfe].append(previous)
@@ -214,15 +335,9 @@ def main():
                 stream.write(json.dumps(records_by_nfe[nfe][-1], ensure_ascii=False) + "\n")
 
     for nfe, records in records_by_nfe.items():
-        rank_metadata = (
-            output
-            / f"{nfe}nfe"
-            / f"metadata.rank-{accelerator.process_index:05d}.jsonl"
-        )
+        rank_metadata = output / f"{nfe}nfe" / f"metadata.rank-{accelerator.process_index:05d}.jsonl"
         rank_metadata.write_text(
-            "".join(
-                json.dumps(record, ensure_ascii=False) + "\n" for record in records
-            ),
+            "".join(json.dumps(record, ensure_ascii=False) + "\n" for record in records),
             encoding="utf-8",
         )
     synchronize_distributed(accelerator)
@@ -235,10 +350,7 @@ def main():
                     f"expected {total} {nfe}NFE samples, found {len(merged)}"
                 )
             (nfe_output / "metadata.jsonl").write_text(
-                "".join(
-                    json.dumps(record, ensure_ascii=False) + "\n"
-                    for record in merged
-                ),
+                "".join(json.dumps(record, ensure_ascii=False) + "\n" for record in merged),
                 encoding="utf-8",
             )
     finalize_distributed(accelerator)

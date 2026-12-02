@@ -22,12 +22,17 @@ For Pick or OCR training, run `python -m pip install -r requirements-rewards.txt
 
 ## Checkpoint status
 
-Model checkpoints are not included in this release. Checkpoint release: **TODO**.
-Use a local DMD or RISE checkpoint, or run the warm-up recipe before sampling.
+Public checkpoints cover **SD3.5 Medium** only: the DMD-4000 warm-up checkpoint (for both inference and RISE training) plus the exported Pick-a-Pic and OCR student adapters. Sana 1.6B recipes are included for training from scratch, without pre-released checkpoints. Checkpoint release: **TODO**.
 
 ## Models and prompts
 
-Set only the paths needed for your recipe. Use local Diffusers model directories. For both tasks the loader reads plain UTF-8 text: one nonempty prompt per line, **not JSONL**. Training reads `train.txt`; independent sampling reads `test.txt`. For OCR, enclose the target in straight double quotes, e.g. `A shop window with "OPEN" painted on the glass`.
+Set only the paths needed for your recipe. Use local Diffusers model directories. For both tasks the loader reads plain UTF-8 text: one nonempty prompt per line, **not JSONL**. Training reads `train.txt`; independent sampling reads `test.txt`. You can prepare the standard Pick-a-Pic prompt files (with SHA-256 verification) using:
+
+```bash
+bash scripts/prepare_pickscore_prompts.sh /path/to/pick-prompts
+```
+
+For OCR, enclose the target in straight double quotes, e.g. `A shop window with "OPEN" painted on the glass`.
 
 ```bash
 export RISE_OUTPUT="$PWD/outputs"
@@ -111,15 +116,28 @@ resume_from: /path/to/full-rise-checkpoint
 resume_runtime_state: restore
 ```
 
-A full training checkpoint restores optimizers, schedulers, reward EMA, RNG and sampler state. An exported student is **inference only**. Export it to a new directory with `python scripts/export_student.py /path/to/full-checkpoint /path/to/exported-student`.
+A full training checkpoint restores optimizers, schedulers, reward EMA, RNG and sampler state. An exported student is **inference only**. Export a self-describing PEFT-compatible student directory with:
+
+```bash
+python scripts/export_student.py /path/to/full-checkpoint /path/to/exported-student
+```
+
+To export a sanitized DMD warm-up checkpoint that retains `fake_score.safetensors` and `training.pt` (for both inference and warm-starting RISE), add `--include-warmup-state`.
+
+For quick single-prompt sampling without a training YAML or prompt directory, pass `--prompt` directly (and optionally `--subfolder` when `--checkpoint` is a Hugging Face Hub repo ID):
+
+```bash
+python scripts/sample.py --checkpoint /path/to/exported-student \
+  --base-model "$SD35_MODEL_PATH" --prompt "A sunlit wooden cabin beside a mountain lake" \
+  --nfe 1 4 --seed 42 --output-dir "$RISE_OUTPUT/quick-sample"
+```
 
 ## Evaluate and choose a Pick checkpoint
 
-Generate fixed-seed samples as in the [Quick Start](../README.md#quick-start). Score one NFE directory at a time. Request the three primary metrics explicitly so that optional evaluators are not loaded:
+Generate fixed-seed samples as in the [Quick Start](../README.md#quick-start). Score one NFE directory at a time. `scripts/evaluate.py` defaults to `--metrics pickscore clipscore hpsv2`:
 
 ```bash
-python scripts/evaluate.py --input-dir "$RISE_OUTPUT/sample/4nfe" \
-  --metrics pickscore clipscore hpsv2
+python scripts/evaluate.py --input-dir "$RISE_OUTPUT/sample/4nfe"
 ```
 
 `evaluation_results.jsonl` contains per-image scores; `average_scores.json` contains their means. For OCR scoring, use samples generated from prompts with quoted text, configure the worker, and request `--metrics ocr`.
