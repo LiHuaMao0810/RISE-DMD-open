@@ -51,7 +51,7 @@ rise:
     ocr: 1.0
     pickscore: 1.0
   reward_fake_lr: 5.0e-05
-  reward_fake_ema_decay_type: type1
+  reward_fake_ema_decay_type: type2
   advantage_normalization: group_std
   advantage_clip_max: 3.0
   beta: 1.0

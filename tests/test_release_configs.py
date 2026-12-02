@@ -66,6 +66,7 @@ def test_ocr_training_microbatch_and_fake_beta1():
     assert config.fake_score.adam_beta1 == 0.0
     assert config.student.adam_beta1 == -1.0
     assert config.rise.reward_fake_adam_beta1 == -1.0
+    assert config.rise.reward_fake_ema_decay_type == "type2"
 
 
 def test_sana_rejects_sd35_checkpoint(tmp_path):
