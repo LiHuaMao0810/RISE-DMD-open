@@ -1,60 +1,221 @@
+<div align="center">
+
 # RISE-DMD: Reward-Improved Self-Evolving Distribution Matching Distillation for Black-Box Reward Optimization
 
-RISE-DMD learns a reward-improved velocity field from black-box feedback on the student’s own samples, then uses distribution matching distillation to update the few-step generator.
+<p>
+  <strong>Yixiang Zhou</strong><sup>1</sup>,
+  <strong>An Zhao</strong><sup>1</sup>,
+  <strong>Xuanyi Liu</strong><sup>2</sup>,
+  <strong>Zejian Li</strong><sup>1</sup>,
+  <strong>Yuxiang Xu</strong><sup>3</sup>,<br>
+  <strong>Qi Zhu</strong><sup>4</sup>,
+  <strong>Sida Peng</strong><sup>1</sup>,
+  <strong>Lanyun Zhu</strong><sup>5</sup>,
+  <strong>Tianrun Chen</strong><sup>1</sup>,
+  <strong>Deyi Ji</strong><sup>6</sup>
+</p>
 
-![Four-step images from DMD, RT-DM, and RISE-DMD for matched prompts and initial noise](docs/figures/qualitative-dmd-reward-weighted-rwdmd.png)
+<p>
+  <sup>1</sup>Zhejiang University &nbsp;&middot;&nbsp;
+  <sup>2</sup>Peking University &nbsp;&middot;&nbsp;
+  <sup>3</sup>University of the Chinese Academy of Sciences<br>
+  <sup>4</sup>University of Science and Technology of China &nbsp;&middot;&nbsp;
+  <sup>5</sup>Tongji University &nbsp;&middot;&nbsp;
+  <sup>6</sup>Tencent
+</p>
 
-*Matched-input comparison of DMD, RT-DM, and RISE-DMD at four function evaluations.*
+<p>
+  <a href="https://arxiv.org/abs/2612.01483"><img src="https://img.shields.io/badge/arXiv-2612.01483-b31b1b.svg" alt="arXiv"></a>
+  <a href="https://huggingface.co/papers/2612.01483"><img src="https://img.shields.io/badge/Hugging%20Face-Paper-ffd21e.svg?logo=huggingface&logoColor=black" alt="Hugging Face Paper"></a>
+  <a href="#model-zoo"><img src="https://img.shields.io/badge/Hugging%20Face-Checkpoints%20Coming%20Soon-ff9d00.svg?logo=huggingface&logoColor=black" alt="Hugging Face Checkpoints"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-blue.svg" alt="License"></a>
+</p>
 
-[Method](#method) · [Quick Start](#quick-start) · [Training Recipes](#training-recipes)
+<p>
+  <a href="#method">Method</a> &middot;
+  <a href="#main-results">Results</a> &middot;
+  <a href="#model-zoo">Model Zoo</a> &middot;
+  <a href="#quick-start">Quick Start</a> &middot;
+  <a href="#training-recipes">Training Recipes</a> &middot;
+  <a href="#citation">Citation</a>
+</p>
 
-[Repository](https://github.com/LiHuaMao0810/RISE-DMD-open) · Model checkpoints: **TODO**
+</div>
+
+**TL;DR:** RISE-DMD optimizes deterministic **4-NFE** flow-matching generators directly against arbitrary **black-box scalar rewards**—without backpropagating through the reward scorer—by learning an on-policy **Reward Score** velocity field and projecting the student via distribution matching distillation (DMD).
+
+<p align="center">
+  <img src="docs/figures/qualitative-dmd-rt-dm-rise.png" width="100%" alt="Matched-input four-NFE comparison of DMD, RT-DM, and RISE-DMD">
+</p>
+<p align="center">
+  <em>Matched-input comparison of DMD, RT-DM, and RISE-DMD at four function evaluations (SD3.5 Medium, 512px).</em>
+</p>
+
+---
+
+## News
+
+- **[2026-12]** Paper released on [arXiv (2612.01483)](https://arxiv.org/abs/2612.01483) and public training/evaluation code released in this repository.
+- **[Upcoming]** Official SD3.5 Medium checkpoints (`sd35-dmd-4000-warmup`, `sd35-rise-pickapic`, `sd35-rise-ocr`) are finalizing evaluation and will be uploaded to Hugging Face Hub shortly.
+
+## Highlights
+
+- **Pure black-box reward optimization:** Requires only scalar reward feedback on generated images—no reward differentiation and no reward-specific surrogate architecture.
+- **Self-evolving target field:** Learns an on-policy **Reward Score** velocity field from the student's own 4-step rollouts, then projects the student via one-sided Reward-DMD against the student's **Fake Score**.
+- **Zero inference overhead:** Trains standard LoRA adapters for deterministic **4-NFE** FlowMatch Euler sampling.
+- **Multi-backbone support:** Clean, self-contained recipes for **SD3.5 Medium (512px)** and **Sana 1.6B (1024px)**.
+
+---
 
 ## Method
 
-A black-box reward can tell us which finished image it prefers, but not how to change the velocity at an intermediate noisy state. DMD needs that field, not just a score. RISE-DMD generates several images per prompt and uses their relative rewards to train **Reward Score**, a velocity field that favors higher-reward samples. As the student changes, it supplies fresh samples for learning the field. No gradient through the reward scorer is required.
+Standard DMD matches a few-step student $p_\phi$ to a fixed pretrained reference $p_{\text{ref}}$; once $p_\phi \approx p_{\text{ref}}$, the DMD gradient vanishes even when higher-reward regions exist. A black-box reward scores finished images $x_0$, not intermediate noisy states $x_t$.
 
-![RISE-DMD algorithm: student rollout and scoring, reward-field learning, and student distillation](docs/figures/rise-dmd-algorithm.png)
+<p align="center">
+  <img src="docs/figures/rise-dmd-motivation.png" width="96%" alt="Why Reward Score provides a nonzero reward signal beyond the pretrained reference">
+</p>
+<p align="center">
+  <em>When the student already matches the pretrained teacher, standard DMD produces zero gradient. RISE-DMD replaces the target with a reward-tilted field so the field difference drives the student toward higher-reward regions.</em>
+</p>
 
-*The student generates samples and receives rewards. Reward Score learns the target velocity from this feedback. DMD updates the student using the difference between the stabilized target field and the estimated field of the current student distribution.*
+In each training round, RISE-DMD: (1) rolls out the 4-step student on-policy and normalizes black-box rewards within each prompt group; (2a) fits **Fake Score** to the current student distribution via flow matching; (2b) updates **Reward Score** via DiffusionNFT with a frozen-reference anchor and updates its EMA; and (3) updates the student with DMD using the difference between the stabilized Reward Score EMA and Fake Score.
+
+<p align="center">
+  <img src="docs/figures/rise-dmd-algorithm.png" width="100%" alt="One RISE-DMD training round">
+</p>
+<p align="center">
+  <em>Overview of one RISE-DMD training round: on-policy rollout and group normalization, Fake Score &amp; Reward Score learning, and student DMD update.</em>
+</p>
+
+---
+
+## Main Results
+
+All tables below report **4-NFE** evaluation from the paper under matched prompts, seeds, and sampling schedules. **Bold** and <u>underline</u> denote first and second place.
+
+### SD3.5 Medium on Pick-a-Pic (2,048 prompts, 4-NFE, 3 seeds)
+
+| Method | PickScore &uarr; | CLIPScore &uarr; | HPSv2.1 &uarr; | Aesthetic &uarr; | ImageReward &uarr; | UnifiedReward &uarr; |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: |
+| DMD | 21.930 &plusmn; 0.008 | 0.28322 &plusmn; 0.00048 | 0.3230 &plusmn; 0.0003 | 6.091 &plusmn; 0.003 | 1.305 &plusmn; 0.007 | 0.6901 &plusmn; 0.0017 |
+| DMD2 | 21.970 &plusmn; 0.010 | 0.28542 &plusmn; 0.00007 | 0.3262 &plusmn; 0.0002 | 6.154 &plusmn; 0.002 | 1.315 &plusmn; 0.003 | 0.6918 &plusmn; 0.0012 |
+| DMDR | <u>22.818</u> &plusmn; 0.002 | **0.29210** &plusmn; 0.00019 | <u>0.3516</u> &plusmn; 0.0002 | 6.362 &plusmn; 0.002 | <u>1.458</u> &plusmn; 0.006 | <u>0.7199</u> &plusmn; 0.0015 |
+| RT-DM | 21.781 &plusmn; 0.006 | 0.28418 &plusmn; 0.00025 | 0.3175 &plusmn; 0.0003 | 5.986 &plusmn; 0.007 | 1.281 &plusmn; 0.002 | 0.6845 &plusmn; 0.0008 |
+| TDM-R1 | 22.401 &plusmn; 0.003 | 0.28695 &plusmn; 0.00031 | 0.3383 &plusmn; 0.0002 | <u>6.422</u> &plusmn; 0.004 | 1.443 &plusmn; 0.003 | 0.6894 &plusmn; 0.0013 |
+| **RISE-DMD (ours)** | **22.984** &plusmn; 0.011 | <u>0.29208</u> &plusmn; 0.00032 | **0.3532** &plusmn; 0.0002 | **6.522** &plusmn; 0.004 | **1.519** &plusmn; 0.004 | **0.7247** &plusmn; 0.0011 |
+
+RISE-DMD ranks first on **five of six** metrics—including all three held-out metrics not used during training (Aesthetic, ImageReward, UnifiedReward).
+
+### Sana 1.6B (1024px, 4-NFE)
+
+| Method | PickScore &uarr; | CLIPScore &uarr; | HPSv2.1 &uarr; | Aesthetic &uarr; | ImageReward &uarr; | UnifiedReward &uarr; |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: |
+| DMD | 21.624 | <u>0.279</u> | 0.314 | <u>6.331</u> | 1.216 | 0.688 |
+| RT-DM | <u>21.649</u> | **0.280** | <u>0.316</u> | 6.319 | <u>1.244</u> | <u>0.691</u> |
+| **RISE-DMD (ours)** | **22.244** | 0.275 | **0.331** | **6.576** | **1.269** | **0.699** |
+
+> Additional DrawBench generalization, two-stage Distillation comparisons, and ablations are reported in the [paper](https://arxiv.org/abs/2612.01483).
+
+---
+
+## Model Zoo
+
+We release standard PEFT LoRA adapters (plus the full DMD warm-up checkpoint for reproducible RISE training); base model weights are downloaded from their original hubs under their respective licenses.
+
+| Checkpoint | Backbone | Resolution | Default NFE | Bundle Type | Status |
+| --- | --- | :---: | :---: | --- | :---: |
+| `sd35-dmd-4000-warmup` | SD3.5 Medium | 512px | 4 | Full warm-up (`student` + `fake_score` + `training.pt`) | Coming soon |
+| `sd35-rise-pickapic` | SD3.5 Medium | 512px | 4 | Inference LoRA (`adapter_model.safetensors`) | Coming soon |
+| `sd35-rise-ocr` | SD3.5 Medium | 512px | 4 | Inference LoRA (`adapter_model.safetensors`) | Coming soon |
+
+*For Sana 1.6B, full training recipes are provided below for self-training; the initial checkpoint release focuses on SD3.5 Medium.*
+
+---
 
 ## Quick Start
 
-To sample on one CUDA GPU, bring a local **SD3.5 Medium RISE-DMD student checkpoint** (full checkpoint or exported student directory). No reward models or OCR worker are needed. If you do not have a student yet, start with [DMD warm-up](#training-recipes).
+### Installation
 
 ```bash
-# From the repository root; replace the three /path/to values with your local paths.
 python3.10 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
 python -m pip install -e .
+```
 
-export SD35_MODEL_PATH=/path/to/stable-diffusion-3.5-medium
-export PICK_DATA=/path/to/prompts                  # contains test.txt, one prompt per line
-export STUDENT=/path/to/sd35-rise-student          # contains state.json and student.safetensors
+### Zero-Config Inference (1 GPU)
+
+Exported RISE-DMD / DMD bundles contain a self-describing `state.json` (backbone, resolution, scheduler, LoRA config), so no training YAML or reward assets are required for sampling:
+
+```bash
+# Sample directly from an exported local checkpoint directory:
+python scripts/sample.py \
+  --checkpoint /path/to/sd35-rise-pickapic \
+  --prompt "A cinematic photo of a golden retriever wearing sunglasses on a rainy Tokyo street" \
+  --seed 42 --nfe 4 --output-dir ./outputs/demo
+
+# Or load directly from Hugging Face Hub once checkpoints are live:
+# python scripts/sample.py \
+#   --checkpoint <hf-repo-id> --subfolder sd35-rise-pickapic \
+#   --prompt "A cinematic photo of a golden retriever wearing sunglasses on a rainy Tokyo street" \
+#   --seed 42 --nfe 4 --output-dir ./outputs/demo
+```
+
+<details>
+<summary>Batch sampling from a prompt file (<code>test.txt</code>) or training checkpoint</summary>
+
+```bash
+export SD35_MODEL_PATH=/path/to/stable-diffusion-3.5-medium   # optional if using default HF repo
+export PICK_DATA=/path/to/prompts                             # contains test.txt, one prompt per line
+export STUDENT=/path/to/checkpoint-step-004000
 export RISE_OUTPUT="$PWD/outputs"
+
 python scripts/sample.py --config configs/sd35/dmd_warmup_4000.yaml \
   --checkpoint "$STUDENT" --checkpoint-method rise_dmd --num-samples 2 \
   --seed 42 --nfe 1 4 --output-dir "$RISE_OUTPUT/sample"
 ```
 
-The YAML selects the SD3.5 backbone; `--checkpoint` supplies the trained student. For a DMD student, use `--checkpoint-method dmd`. Compare the same prompt and seed in `outputs/sample/1nfe/` and `outputs/sample/4nfe/`.
+For a DMD warm-up student, pass `--checkpoint-method dmd`. Outputs are written separately to `outputs/sample/1nfe/` and `outputs/sample/4nfe/`.
+
+</details>
+
+---
 
 ## Training Recipes
 
-| Backbone | DMD warm-up | RISE on Pick-a-Pic | RISE on OCR |
+| Backbone | DMD Warm-up | RISE on Pick-a-Pic | RISE on OCR |
 | --- | --- | --- | --- |
-| SD3.5 Medium · 512px | [Config](configs/sd35/dmd_warmup_4000.yaml) | [Config](configs/sd35/rise_pickapic.yaml) | [Config](configs/sd35/rise_ocr.yaml) |
-| Sana 1.6B · 1024px | [Config](configs/sana/dmd_warmup_4000.yaml) | [Config](configs/sana/rise_pickapic.yaml) | Not provided |
+| SD3.5 Medium &middot; 512px | [dmd_warmup_4000.yaml](configs/sd35/dmd_warmup_4000.yaml) | [rise_pickapic.yaml](configs/sd35/rise_pickapic.yaml) | [rise_ocr.yaml](configs/sd35/rise_ocr.yaml) |
+| Sana 1.6B &middot; 1024px | [dmd_warmup_4000.yaml](configs/sana/dmd_warmup_4000.yaml) | [rise_pickapic.yaml](configs/sana/rise_pickapic.yaml) | Not provided |
 
-The public recipes use **4,000 DMD outer steps, TTUR=5, global batch size 128 (16 images per GPU on 8 GPUs), and `fake_score.adam_beta1=0.0`**: the fake field updates every step, the student every fifth step. RISE then starts from the same backbone’s DMD checkpoint (48 groups × 24 images, 12 images per GPU per microbatch). To train SD3.5 from pretrained weights, use the core environment and paths above with a `train.txt` in `PICK_DATA`; no student checkpoint is needed:
+The public recipes use **4,000 DMD warm-up outer steps, TTUR=5, global batch size 128 (16 images/GPU on 8 GPUs), and `fake_score.adam_beta1=0.0`**: the fake field updates every step and the student every fifth step. RISE then initializes from that DMD checkpoint (48 prompt groups &times; 24 images, 12 images/GPU per microbatch):
 
 ```bash
+# Stage 1: DMD warm-up (8 GPUs)
 python -m torch.distributed.run --standalone --nproc-per-node=8 \
   scripts/train.py --config configs/sd35/dmd_warmup_4000.yaml
+
+# Stage 2: RISE-DMD reward optimization (8 GPUs, initialized from DMD step 4000)
+python -m torch.distributed.run --standalone --nproc-per-node=8 \
+  scripts/train.py --config configs/sd35/rise_pickapic.yaml
 ```
 
-See the [usage guide](docs/usage.md) for reward assets, RISE training, checkpoint resume, and evaluation.
+See the [usage guide](docs/usage.md) for dataset preparation, reward assets, OCR training, checkpoint export, and multi-GPU evaluation.
+
+---
+
+## Citation
+
+If you find RISE-DMD useful in your research, please consider citing:
+
+```bibtex
+@article{zhou2026risedmd,
+  title={RISE-DMD: Reward-Improved Self-Evolving Distribution Matching Distillation for Black-Box Reward Optimization},
+  author={Zhou, Yixiang and Zhao, An and Liu, Xuanyi and Li, Zejian and Xu, Yuxiang and Zhu, Qi and Peng, Sida and Zhu, Lanyun and Chen, Tianrun and Ji, Deyi},
+  journal={arXiv preprint arXiv:2612.01483},
+  year={2026}
+}
+```
 
 ## License and Acknowledgements
 
