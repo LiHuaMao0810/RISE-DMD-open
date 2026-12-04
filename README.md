@@ -27,7 +27,7 @@
 <p>
   <a href="https://arxiv.org/abs/2612.01483"><img src="https://img.shields.io/badge/arXiv-2612.01483-b31b1b.svg" alt="arXiv"></a>
   <a href="https://huggingface.co/papers/2612.01483"><img src="https://img.shields.io/badge/Hugging%20Face-Paper-ffd21e.svg?logo=huggingface&logoColor=black" alt="Hugging Face Paper"></a>
-  <a href="#model-zoo"><img src="https://img.shields.io/badge/Hugging%20Face-Checkpoints%20Coming%20Soon-ff9d00.svg?logo=huggingface&logoColor=black" alt="Hugging Face Checkpoints"></a>
+  <a href="https://huggingface.co/LiHuaMao-0810/RISE-DMD"><img src="https://img.shields.io/badge/Hugging%20Face-Checkpoints-ff9d00.svg?logo=huggingface&logoColor=black" alt="Hugging Face Checkpoints"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-blue.svg" alt="License"></a>
 </p>
 
@@ -55,8 +55,8 @@
 
 ## News
 
+- **[2026-12]** Official SD3.5 Medium checkpoints (`sd35-dmd-4000-warmup` and `sd35-rise-pickapic`) are live on [Hugging Face Hub (`LiHuaMao-0810/RISE-DMD`)](https://huggingface.co/LiHuaMao-0810/RISE-DMD)!
 - **[2026-12]** Paper released on [arXiv (2612.01483)](https://arxiv.org/abs/2612.01483) and public training/evaluation code released in this repository.
-- **[Upcoming]** Official SD3.5 Medium checkpoints (`sd35-dmd-4000-warmup`, `sd35-rise-pickapic`, `sd35-rise-ocr`) are finalizing evaluation and will be uploaded to Hugging Face Hub shortly.
 
 ## Highlights
 
@@ -120,13 +120,15 @@ RISE-DMD ranks first on **five of six** metrics—including all three held-out m
 
 ## Model Zoo
 
-We release standard PEFT LoRA adapters (plus the full DMD warm-up checkpoint for reproducible RISE training); base model weights are downloaded from their original hubs under their respective licenses.
+All official checkpoints are hosted at **[`LiHuaMao-0810/RISE-DMD`](https://huggingface.co/LiHuaMao-0810/RISE-DMD)**. We release standard PEFT LoRA adapters (plus the full DMD warm-up state for reproducible RISE training); base model weights (`stabilityai/stable-diffusion-3.5-medium`) are not redistributed and remain under their original license.
 
-| Checkpoint | Backbone | Resolution | Default NFE | Bundle Type | Status |
+| Checkpoint | Backbone | Resolution | Default NFE | Bundle Type | Download |
 | --- | --- | :---: | :---: | --- | :---: |
-| `sd35-dmd-4000-warmup` | SD3.5 Medium | 512px | 4 | Full warm-up (`student` + `fake_score` + `training.pt`) | Coming soon |
-| `sd35-rise-pickapic` | SD3.5 Medium | 512px | 4 | Inference LoRA (`adapter_model.safetensors`) | Coming soon |
-| `sd35-rise-ocr` | SD3.5 Medium | 512px | 4 | Inference LoRA (`adapter_model.safetensors`) | Coming soon |
+| `sd35-dmd-4000-warmup` | SD3.5 Medium | 512px | 4 | Full warm-up (`student` + `fake_score` + `training.pt`) | [Hugging Face](https://huggingface.co/LiHuaMao-0810/RISE-DMD/tree/main/sd35-dmd-4000-warmup) |
+| `sd35-rise-pickapic` | SD3.5 Medium | 512px | 4 | Inference LoRA (`adapter_model.safetensors`, step 4300) | [Hugging Face](https://huggingface.co/LiHuaMao-0810/RISE-DMD/tree/main/sd35-rise-pickapic) |
+
+**Released Checkpoint Verification (Pick-a-Pic `test.txt`, all 2,048 prompts, 4-NFE, seed=42):**
+`sd35-rise-pickapic` (step 4300, 300 RISE updates from `sd35-dmd-4000-warmup`, selected via per-100-step 512-prompt screening) achieves **PickScore `22.9828`** (+1.236), **CLIPScore `0.29081`** (+0.0058), **HPSv2.1 `0.3454`** (+0.0306), **Aesthetic `6.6196`** (+0.629), **ImageReward `1.4859`** (+0.247), and **UnifiedReward `0.7306`** (+0.0428) over `sd35-dmd-4000-warmup` (`21.7467` / `0.28500` / `0.3148` / `5.9902` / `1.2393` / `0.6878`).
 
 *For Sana 1.6B, full training recipes are provided below for self-training; the initial checkpoint release focuses on SD3.5 Medium.*
 
@@ -148,17 +150,17 @@ python -m pip install -e .
 Exported RISE-DMD / DMD bundles contain a self-describing `state.json` (backbone, resolution, scheduler, LoRA config), so no training YAML or reward assets are required for sampling:
 
 ```bash
-# Sample directly from an exported local checkpoint directory:
+# Load directly from Hugging Face Hub:
 python scripts/sample.py \
-  --checkpoint /path/to/sd35-rise-pickapic \
-  --prompt "A cinematic photo of a golden retriever wearing sunglasses on a rainy Tokyo street" \
+  --checkpoint LiHuaMao-0810/RISE-DMD --subfolder sd35-rise-pickapic \
+  --prompt "A cinematic photo of a red sports car driving along a misty coastal highway at sunset" \
   --seed 42 --nfe 4 --output-dir ./outputs/demo
 
-# Or load directly from Hugging Face Hub once checkpoints are live:
-# python scripts/sample.py \
-#   --checkpoint <hf-repo-id> --subfolder sd35-rise-pickapic \
-#   --prompt "A cinematic photo of a golden retriever wearing sunglasses on a rainy Tokyo street" \
-#   --seed 42 --nfe 4 --output-dir ./outputs/demo
+# Or sample from a local exported checkpoint directory:
+python scripts/sample.py \
+  --checkpoint /path/to/sd35-rise-pickapic \
+  --prompt "A cinematic photo of a red sports car driving along a misty coastal highway at sunset" \
+  --seed 42 --nfe 4 --output-dir ./outputs/demo
 ```
 
 <details>
