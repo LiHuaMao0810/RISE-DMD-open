@@ -12,16 +12,15 @@
   <strong>Sida Peng</strong><sup>1</sup>,
   <strong>Lanyun Zhu</strong><sup>5</sup>,
   <strong>Tianrun Chen</strong><sup>1</sup>,
-  <strong>Deyi Ji</strong><sup>6</sup>
+  <strong>Deyi Ji</strong><sup>4</sup>
 </p>
 
 <p>
   <sup>1</sup>Zhejiang University &nbsp;&middot;&nbsp;
   <sup>2</sup>Peking University &nbsp;&middot;&nbsp;
   <sup>3</sup>University of the Chinese Academy of Sciences<br>
-  <sup>4</sup>University of Science and Technology of China &nbsp;&middot;&nbsp;
-  <sup>5</sup>Tongji University &nbsp;&middot;&nbsp;
-  <sup>6</sup>Tencent
+  <sup>4</sup>KOKONI 3D, Moxin Technology &nbsp;&middot;&nbsp;
+  <sup>5</sup>Tongji University
 </p>
 
 <p>
