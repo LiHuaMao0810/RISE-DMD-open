@@ -121,10 +121,32 @@ def validate_config(config):
         )
 
     if config.method == "rise_dmd":
-        if config.rise.mode != "joint_buffer_nft_dmd":
-            raise ValueError("RISE-DMD supports only joint_buffer_nft_dmd")
-        if config.rise.reference != "frozen_base":
-            raise ValueError("RISE requires rise.reference=frozen_base")
+        if config.rise.mode not in {"alternating_reward_dmd", "joint_buffer_nft_dmd"}:
+            raise ValueError(
+                "RISE-DMD supports only alternating_reward_dmd or joint_buffer_nft_dmd"
+            )
+        if config.rise.reference != "frozen_init_fake_score":
+            raise ValueError(
+                "RISE requires rise.reference=frozen_init_fake_score "
+                "(frozen initial clean-DMD fake_score snapshot)"
+            )
+        if config.rise.mode == "alternating_reward_dmd":
+            dmd_rounds = int(getattr(config.rise, "alternating_dmd_rounds", 0))
+            if dmd_rounds <= 0 or dmd_rounds % int(config.train.student_update_ratio) != 0:
+                raise ValueError(
+                    "rise.alternating_dmd_rounds must be a positive multiple of "
+                    "train.student_update_ratio"
+                )
+        alt_dmd_batch = getattr(config.rise, "alternating_dmd_batch_size_per_device", 0)
+        if isinstance(alt_dmd_batch, bool) or not isinstance(alt_dmd_batch, int) or alt_dmd_batch < 0:
+            raise ValueError(
+                "rise.alternating_dmd_batch_size_per_device must be a non-negative integer"
+            )
+        if alt_dmd_batch > 0 and config.rise.mode != "alternating_reward_dmd":
+            raise ValueError(
+                "rise.alternating_dmd_batch_size_per_device requires "
+                "rise.mode=alternating_reward_dmd"
+            )
         if not isinstance(config.rise.text_encoder_offload, bool):
             raise ValueError("rise.text_encoder_offload must be boolean")
         if config.rise.text_encoder_offload and config.base_model != "sd35_medium":

@@ -54,6 +54,7 @@
 
 ## News
 
+- **[2026-12]** **v0.2.0 Release:** Upgraded all public RISE-DMD recipes to the **1:3 alternating online DMD** schedule (`alternating_reward_dmd`) with **mandatory `frozen_init_fake_score` (`v_init`) reference anchoring** (replacing the legacy `CFG=1` `frozen_base` reference), and released the official **`sd35-rise-ocr`** 4-NFE checkpoint on [Hugging Face Hub (`LiHuaMao-0810/RISE-DMD`)](https://huggingface.co/LiHuaMao-0810/RISE-DMD/tree/main/sd35-rise-ocr)!
 - **[2026-12]** Official SD3.5 Medium checkpoints (`sd35-dmd-4000-warmup` and `sd35-rise-pickapic`) are live on [Hugging Face Hub (`LiHuaMao-0810/RISE-DMD`)](https://huggingface.co/LiHuaMao-0810/RISE-DMD)!
 - **[2026-12]** Paper released on [arXiv (2612.01483)](https://arxiv.org/abs/2612.01483) and public training/evaluation code released in this repository.
 
@@ -125,9 +126,11 @@ All official checkpoints are hosted at **[`LiHuaMao-0810/RISE-DMD`](https://hugg
 | --- | --- | :---: | :---: | --- | :---: |
 | `sd35-dmd-4000-warmup` | SD3.5 Medium | 512px | 4 | Full warm-up (`student` + `fake_score` + `training.pt`) | [Hugging Face](https://huggingface.co/LiHuaMao-0810/RISE-DMD/tree/main/sd35-dmd-4000-warmup) |
 | `sd35-rise-pickapic` | SD3.5 Medium | 512px | 4 | Inference LoRA (`adapter_model.safetensors`, step 4300) | [Hugging Face](https://huggingface.co/LiHuaMao-0810/RISE-DMD/tree/main/sd35-rise-pickapic) |
+| `sd35-rise-ocr` | SD3.5 Medium | 512px | 4 | Inference LoRA (`adapter_model.safetensors`, step 400, 1:3 + `v_init`) | [Hugging Face](https://huggingface.co/LiHuaMao-0810/RISE-DMD/tree/main/sd35-rise-ocr) |
 
-**Released Checkpoint Verification (Pick-a-Pic `test.txt`, all 2,048 prompts, 4-NFE, seed=42):**
-`sd35-rise-pickapic` (step 4300, 300 RISE updates from `sd35-dmd-4000-warmup`, selected via per-100-step 512-prompt screening) achieves **PickScore `22.9828`** (+1.236), **CLIPScore `0.29081`** (+0.0058), **HPSv2.1 `0.3454`** (+0.0306), **Aesthetic `6.6196`** (+0.629), **ImageReward `1.4859`** (+0.247), and **UnifiedReward `0.7306`** (+0.0428) over `sd35-dmd-4000-warmup` (`21.7467` / `0.28500` / `0.3148` / `5.9902` / `1.2393` / `0.6878`).
+**Released Checkpoint Verification:**
+- `sd35-rise-pickapic` (Pick-a-Pic `test.txt`, all 2,048 prompts, 4-NFE, seed=42; step 4300 from `sd35-dmd-4000-warmup`) achieves **PickScore `22.9828`** (+1.236), **CLIPScore `0.29081`** (+0.0058), **HPSv2.1 `0.3454`** (+0.0306), **Aesthetic `6.6196`** (+0.629), **ImageReward `1.4859`** (+0.247), and **UnifiedReward `0.7306`** (+0.0428) over `sd35-dmd-4000-warmup` (`21.7467` / `0.28500` / `0.3148` / `5.9902` / `1.2393` / `0.6878`).
+- `sd35-rise-ocr` (exported from step 400 of the 1:3 alternating `frozen_init_fake_score` OCR recipe `configs/sd35/rise_ocr.yaml`, initialized from `sd35-dmd-4000-warmup`, 400 reward / 1,200 fake / 1,200 student updates): on-policy 4-NFE OCR accuracy climbs from `0.376` to `0.935` with `HPSv2.1 = 0.309`, `PickScore/26 = 0.892`, and `CLIPScore = 0.319` (`generator_loss = 0.040`, zero contrast/whiteout drift).
 
 *For Sana 1.6B, full training recipes are provided below for self-training; the initial checkpoint release focuses on SD3.5 Medium.*
 
@@ -149,11 +152,16 @@ python -m pip install -e .
 Exported RISE-DMD / DMD bundles contain a self-describing `state.json` (backbone, resolution, scheduler, LoRA config), so no training YAML or reward assets are required for sampling:
 
 ```bash
-# Load directly from Hugging Face Hub:
+# Load Pick-a-Pic or OCR adapter directly from Hugging Face Hub:
 python scripts/sample.py \
   --checkpoint LiHuaMao-0810/RISE-DMD --subfolder sd35-rise-pickapic \
   --prompt "A cinematic photo of a red sports car driving along a misty coastal highway at sunset" \
   --seed 42 --nfe 4 --output-dir ./outputs/demo
+
+python scripts/sample.py \
+  --checkpoint LiHuaMao-0810/RISE-DMD --subfolder sd35-rise-ocr \
+  --prompt 'A sleek glass medicine bottle with a crisp white label reading "TAKE WITH FOOD"' \
+  --seed 42 --nfe 4 --output-dir ./outputs/demo-ocr
 
 # Or sample from a local exported checkpoint directory:
 python scripts/sample.py \
@@ -189,7 +197,7 @@ For a DMD warm-up student, pass `--checkpoint-method dmd`. Outputs are written s
 | SD3.5 Medium &middot; 512px | [dmd_warmup_4000.yaml](configs/sd35/dmd_warmup_4000.yaml) | [rise_pickapic.yaml](configs/sd35/rise_pickapic.yaml) | [rise_ocr.yaml](configs/sd35/rise_ocr.yaml) |
 | Sana 1.6B &middot; 1024px | [dmd_warmup_4000.yaml](configs/sana/dmd_warmup_4000.yaml) | [rise_pickapic.yaml](configs/sana/rise_pickapic.yaml) | Not provided |
 
-The public recipes use **4,000 DMD warm-up outer steps, TTUR=5, global batch size 128 (16 images/GPU on 8 GPUs), and `fake_score.adam_beta1=0.0`**: the fake field updates every step and the student every fifth step. RISE then initializes from that DMD checkpoint (48 prompt groups &times; 24 images, 12 images/GPU per microbatch):
+The public recipes use **4,000 DMD warm-up outer steps, TTUR=5, global batch size 128 (16 images/GPU on 8 GPUs), and `fake_score.adam_beta1=0.0`**: the fake field updates every step and the student every fifth step. RISE then initializes from that DMD checkpoint using the **1:3 alternating online DMD schedule (`rise.mode=alternating_reward_dmd`, `alternating_dmd_rounds=3`)** and **mandatory `rise.reference=frozen_init_fake_score`** (`v_init`, capturing the frozen initial clean-DMD `fake_score` snapshot at warm start with `reference_weight=0.01`, `student/fake adam_beta1=0.0`, `reward_fake adam_beta1=0.9`, and `type1` EMA). Each outer step performs 1 reward-field update on 48 prompt groups &times; 24 images (12 images/GPU per microbatch) followed by 3 fresh mixed-prompt online DMD rounds (16 images/GPU = 128 global batch), for **400 outer steps (400 reward / 1,200 fake / 1,200 student updates)**:
 
 ```bash
 # Stage 1: DMD warm-up (8 GPUs)

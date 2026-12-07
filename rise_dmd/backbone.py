@@ -725,6 +725,7 @@ class BaseTrainer(Generator):
             schedulers=self.schedulers,
             ema=self.ema,
             reward_fake_ema=getattr(self, "reward_fake_ema", None),
+            init_fake_score_ema=getattr(self, "init_fake_score_ema", None),
             runtime_state=runtime_state,
         )
 
@@ -746,6 +747,7 @@ class BaseTrainer(Generator):
             schedulers=self.schedulers,
             ema=self.ema,
             reward_fake_ema=getattr(self, "reward_fake_ema", None),
+            init_fake_score_ema=getattr(self, "init_fake_score_ema", None),
         )
         self._reapply_resolved_adam_beta1()
         return int(state["global_step"])

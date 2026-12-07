@@ -135,6 +135,19 @@ class DistributedKRepeatSampler(Sampler):
     def set_epoch(self, epoch):
         self.epoch = epoch
 
+    def draw_mixed_batch(self, batch_size):
+        """Draw k=1 distinct prompts per replica from the SAME saved queue."""
+        batch_size = int(batch_size)
+        if batch_size <= 0 or len(self.dataset) < batch_size * self.num_replicas:
+            raise ValueError("mixed prompt batch requires enough distinct dataset entries")
+        previous = self.batch_size, self.k, self.total_samples, self.m
+        try:
+            self.batch_size, self.k = batch_size, 1
+            self.total_samples = self.m = batch_size * self.num_replicas
+            return next(iter(self))
+        finally:
+            self.batch_size, self.k, self.total_samples, self.m = previous
+
     def state_dict(self):
         """Return all mutable state needed to continue the prompt stream."""
         return {

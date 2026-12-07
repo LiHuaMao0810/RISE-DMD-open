@@ -22,7 +22,7 @@ For Pick or OCR training, run `python -m pip install -r requirements-rewards.txt
 
 ## Checkpoint status
 
-Public checkpoints cover **SD3.5 Medium** only: the DMD-4000 warm-up checkpoint (for both inference and RISE training) plus the exported Pick-a-Pic and OCR student adapters. Sana 1.6B recipes are included for training from scratch, without pre-released checkpoints. Checkpoint release: **TODO**.
+Public checkpoints cover **SD3.5 Medium** at [`LiHuaMao-0810/RISE-DMD`](https://huggingface.co/LiHuaMao-0810/RISE-DMD): the DMD-4000 warm-up bundle (`sd35-dmd-4000-warmup`) plus the exported Pick-a-Pic (`sd35-rise-pickapic`) and OCR (`sd35-rise-ocr`) student adapters. Sana 1.6B recipes are included for training from scratch, without pre-released checkpoints.
 
 ## Models and prompts
 
@@ -107,7 +107,7 @@ export SANA_DMD4000="$RISE_OUTPUT/sana_dmd_warmup_4000/checkpoints/checkpoint-st
 train8 configs/sana/rise_pickapic.yaml
 ```
 
-If you already have a matching full DMD-4000 checkpoint, skip warm-up and set the corresponding variable to that directory. Pick retains the DMD sampler/RNG stream and runs 1,000 RISE updates; OCR resets it for the new dataset and runs 400. Each RISE update scores 48 prompt groups of 24 images. Each GPU contributes three images per group and combines four prompt shards for a 12-image training backward. The historical OCR-4400 checkpoint used a six-image backward; the public OCR recipe uses twelve.
+If you already have a matching full DMD-4000 checkpoint, skip warm-up and set the corresponding variable to that directory. All public RISE recipes use **1:3 alternating training (`rise.mode=alternating_reward_dmd`, `alternating_dmd_rounds=3`)** and **mandatory `rise.reference=frozen_init_fake_score`** (`v_init`, snapshotted once from the warm-start clean-DMD `fake_score` and saved in every RISE checkpoint). Each outer step scores 48 prompt groups of 24 images (12 images/GPU per microbatch for the single reward-field update) and then runs 3 fresh mixed-prompt online DMD rounds (16 images/GPU = global batch 128) updating both `student` and `fake_score`, for 400 outer steps (400 reward / 1,200 fake / 1,200 student updates). Pick retains the DMD sampler/RNG stream; OCR resets it for the OCR prompt dataset. The legacy `joint_buffer_nft_dmd` (1:1:1) mode remains available in code for reproducing earlier paper schedules while still enforcing `frozen_init_fake_score`.
 
 To **resume interrupted RISE training**, copy the original recipe, remove `initialize_from` and `initialize_runtime_state`, and set the following top-level keys in the copy. Keep the same backbone, dataset, run name, output root and world size. `train.max_steps` is the desired final global step, not the number of extra steps. Launch the copy with `train8 /absolute/path/to/resume.yaml`.
 

@@ -555,13 +555,36 @@ def main():
             if accelerator.is_main_process:
                 print(f"benchmark_begin iteration={benchmark_iterations + 1}", flush=True)
             step_started = time.perf_counter()
+        alternating = (
+            config.method == "rise_dmd"
+            and str(getattr(config.rise, "mode", "alternating_reward_dmd"))
+            == "alternating_reward_dmd"
+        )
         groups = []
         for group_offset in range(groups_per_step):
-            prompt_sampler.set_epoch(global_step * groups_per_step + group_offset)
+            if not alternating:
+                prompt_sampler.set_epoch(global_step * groups_per_step + group_offset)
             groups.append(next(prompt_iter))
 
+        dmd_groups = None
+        if alternating:
+            dmd_groups = []
+            dmd_batch = (
+                int(getattr(config.rise, "alternating_dmd_batch_size_per_device", 0))
+                or int(config.rise.train_batch_size_per_device)
+            )
+            for _ in range(int(config.rise.alternating_dmd_rounds)):
+                indices = prompt_sampler.draw_mixed_batch(dmd_batch)
+                dmd_groups.append(
+                    prompt_dataset.collate_fn([prompt_dataset[i] for i in indices])
+                )
+
         try:
-            metrics = method.step(groups, global_step)
+            metrics = (
+                method.step(groups, global_step, dmd_groups=dmd_groups)
+                if alternating
+                else method.step(groups, global_step)
+            )
             if config.train.record_step_health or minimal_logging or record_compute:
                 for name, value in metrics.items():
                     if torch.is_tensor(value):

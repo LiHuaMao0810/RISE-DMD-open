@@ -1,3 +1,7 @@
+# SD3.5 Medium (512px) RISE-DMD on General OCR (1:3 alternating + frozen_init_fake_score):
+# - 400 outer steps = 400 reward / 1,200 fake_score / 1,200 student updates
+# - Mandatory frozen initial clean-DMD fake_score anchor (v_init, ref_w=0.01)
+# - Student/fake Adam beta1=0.0, reward_fake Adam beta1=0.9, dynamic type1 EMA
 preset: sd35m_512
 seed: 42
 method: rise_dmd
@@ -23,7 +27,7 @@ sample:
   - 4
   preview_initial: false
 train:
-  max_steps: 4400
+  max_steps: 400
   groups_per_step: 48
   student_update_ratio: 1
   validation_every: 10
@@ -31,36 +35,41 @@ train:
   record_step_health: false
   logging_profile: standard
   record_compute_cost: false
-  run_step_origin: 4000
+  run_step_origin: 0
   refuse_nonempty_output: true
 student:
   gradient_checkpointing: false
   learning_rate: 2.0e-05
+  adam_beta1: 0.0
   lr_scheduler_type: constant
 fake_score:
-  gradient_checkpointing: true
+  gradient_checkpointing: false
   learning_rate: 2.0e-05
   adam_beta1: 0.0
   lr_scheduler_type: constant
 rise:
-  mode: joint_buffer_nft_dmd
+  mode: alternating_reward_dmd
+  alternating_dmd_rounds: 3
+  alternating_dmd_batch_size_per_device: 16
   reward: multi
   reward_weights:
     clipscore: 1.0
     hpsv2: 1.0
     ocr: 1.0
     pickscore: 1.0
+  reward_target: shaped
   reward_fake_lr: 5.0e-05
-  reward_fake_ema_decay_type: type2
+  reward_fake_adam_beta1: 0.9
+  reward_fake_ema_decay_type: type1
   advantage_normalization: group_std
   advantage_clip_max: 3.0
   beta: 1.0
-  reference: frozen_base
+  reference: frozen_init_fake_score
   reference_weight: 0.01
   reward_field_strength: 1.0
   buffer_groups: 48
-  rollout_groups_per_batch: 8
-  score_groups_per_batch: 8
+  rollout_groups_per_batch: 4
+  score_groups_per_batch: 4
   vae_decode_batch_size_per_device: 6
   train_batch_size_per_device: 12
   joint_train_timesteps: 2
@@ -69,4 +78,3 @@ rise:
   field_time_shift: 3.0
   text_encoder_offload: true
   metrics_profile: compact
-  reward_target: shaped

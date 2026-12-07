@@ -122,6 +122,7 @@ def save_checkpoint(
     schedulers,
     ema=None,
     reward_fake_ema=None,
+    init_fake_score_ema=None,
     runtime_state=None,
 ):
     path = Path(path)
@@ -142,6 +143,9 @@ def save_checkpoint(
             "ema": None if ema is None else ema.state_dict(),
             "reward_fake_ema": (
                 None if reward_fake_ema is None else reward_fake_ema.state_dict()
+            ),
+            "init_fake_score_ema": (
+                None if init_fake_score_ema is None else init_fake_score_ema.state_dict()
             ),
             "runtime_state": runtime_state,
         },
@@ -204,7 +208,8 @@ def load_adapters(
 
 
 def load_training_state(
-    path, *, optimizers, schedulers, ema=None, reward_fake_ema=None
+    path, *, optimizers, schedulers, ema=None, reward_fake_ema=None,
+    init_fake_score_ema=None,
 ):
     # Trusted training checkpoints include optimizer and RNG Python objects.
     payload = torch.load(
@@ -218,6 +223,10 @@ def load_training_state(
         ema.load_state_dict(payload["ema"])
     if reward_fake_ema is not None and payload.get("reward_fake_ema") is not None:
         reward_fake_ema.load_state_dict(payload["reward_fake_ema"])
+    if init_fake_score_ema is not None:
+        if payload.get("init_fake_score_ema") is None:
+            raise RuntimeError("checkpoint has no init_fake_score_ema state")
+        init_fake_score_ema.load_state_dict(payload["init_fake_score_ema"])
 
 
 def load_selected_training_state(

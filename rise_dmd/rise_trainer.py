@@ -410,6 +410,15 @@ class RISEDMDTrainer(BaseTrainer):
 
     def setup(self):
         rise = self.config.rise
+        if str(rise.reference) != "frozen_init_fake_score":
+            raise ValueError(
+                "RISE-DMD requires rise.reference=frozen_init_fake_score "
+                "(frozen initial clean-DMD fake_score snapshot)"
+            )
+        if str(rise.mode) not in {"alternating_reward_dmd", "joint_buffer_nft_dmd"}:
+            raise ValueError(
+                "RISE-DMD supports only alternating_reward_dmd or joint_buffer_nft_dmd"
+            )
         self.reward_weights = resolve_reward_weights(rise.reward, rise.reward_weights)
         self.reward_component_names = tuple(self.reward_weights)
         self.reward_detail_key, self.reward_only_strict = resolve_reward_target(
@@ -454,6 +463,15 @@ class RISEDMDTrainer(BaseTrainer):
             device=self.device,
             warmup=False,
         )
+        # Mandatory frozen initial clean-DMD fake_score snapshot (v_init):
+        # captured once at warm start and never updated during RISE training.
+        self.init_fake_score_ema = EMAModuleWrapper(
+            self.fake_params,
+            decay=1.0,
+            update_step_interval=1,
+            device=self.device,
+            warmup=False,
+        )
         self.nft_config = DiffusionNFTLossConfig(
             beta=float(rise.beta),
             advantage_clip_max=float(rise.advantage_clip_max),
@@ -461,6 +479,23 @@ class RISEDMDTrainer(BaseTrainer):
         )
         self.reward_buffer: list[RewardBufferEntry] = []
         self.algorithm_state["reward_optimizer_step"] = 0
+        if str(rise.mode) == "alternating_reward_dmd":
+            self.required_state_keys = (
+                *self.required_state_keys,
+                "initialization_global_step",
+                "alternating_completed_globals",
+                "alternating_completed_dmd_rounds",
+                "alternating_cycle_complete",
+                "alternating_dmd_subround",
+                "rise_mode",
+            )
+            self.algorithm_state["rise_mode"] = "alternating_reward_dmd"
+            self.algorithm_state["alternating_dmd_rounds_per_global"] = int(
+                rise.alternating_dmd_rounds
+            )
+            self.algorithm_state["alternating_student_update_ratio"] = int(
+                self.config.train.student_update_ratio
+            )
 
     def initialize_from_checkpoint(self, path):
         """Warm-start student/fake-score state from a clean-DMD checkpoint."""
@@ -480,14 +515,40 @@ class RISEDMDTrainer(BaseTrainer):
             reward_fake_ema=getattr(self, "reward_fake_ema", None),
         )
         self._reapply_resolved_adam_beta1(names=("student", "fake_score"))
+        if getattr(self, "init_fake_score_ema", None) is not None:
+            # Capture the frozen initial clean-DMD fake_score exactly once.
+            self.init_fake_score_ema.sync_with_model(self.fake_params)
         copy_adapter_parameters(self.reward_params, self.fake_params)
         if getattr(self, "reward_fake_ema", None) is not None:
             self.reward_fake_ema.sync_with_model(self.reward_params)
         self.reward_buffer.clear()
         self.algorithm_state["reward_optimizer_step"] = 0
+        if str(self.config.rise.mode) == "alternating_reward_dmd":
+            self.algorithm_state.update(
+                initialization_global_step=int(state["global_step"]),
+                alternating_completed_globals=0,
+                alternating_completed_dmd_rounds=0,
+                alternating_cycle_complete=True,
+                alternating_dmd_subround=0,
+            )
+            return 0
         return int(state["global_step"])
 
     def load_checkpoint(self, path):
+        if str(self.config.rise.mode) == "alternating_reward_dmd":
+            import json
+            from pathlib import Path
+            state = json.loads((Path(path) / "state.json").read_text(encoding="utf-8"))
+            rounds = int(self.config.rise.alternating_dmd_rounds)
+            if (
+                state.get("rise_mode") != "alternating_reward_dmd"
+                or not state.get("alternating_cycle_complete")
+                or state.get("alternating_dmd_subround", 0) != 0
+                or state.get("alternating_completed_globals") != state.get("global_step")
+                or state.get("alternating_completed_dmd_rounds") != rounds * state.get("global_step", -1)
+                or state.get("reward_optimizer_step") != state.get("global_step")
+            ):
+                raise RuntimeError("checkpoint is not a complete matching alternating cycle")
         global_step = super().load_checkpoint(path)
         self.reward_buffer.clear()
         return global_step
@@ -800,6 +861,19 @@ class RISEDMDTrainer(BaseTrainer):
             )
         return prediction.detach()
 
+    def _frozen_init_fake_score_forward(self, hidden, timestep, model_kwargs):
+        """Evaluate the frozen initial clean-DMD fake_score snapshot (v_init)
+        without mutating the online fake_score adapter."""
+        if getattr(self, "init_fake_score_ema", None) is None:
+            raise RuntimeError("frozen_init_fake_score reference is not initialized")
+        self.init_fake_score_ema.copy_ema_to(self.fake_params, store_temp=True)
+        try:
+            return self._frozen_adapter_forward(
+                "fake_score", hidden, timestep, model_kwargs
+            )
+        finally:
+            self.init_fake_score_ema.copy_temp_to(self.fake_params)
+
     def _frozen_reward_fake_ema_forward(self, hidden, timestep, model_kwargs):
         """Evaluate the lagged reward-field EMA while restoring online parameters."""
         if self.reward_fake_ema is None:
@@ -857,8 +931,8 @@ class RISEDMDTrainer(BaseTrainer):
 
     # -- score-field updates -------------------------------------------------
 
-    def _fit_reward_and_fake(self, microbatches, *, global_step):
-        """Fit ``fake_score`` (FM), then ``reward_fake`` (DiffusionNFT) and update EMA."""
+    def _fit_reward_and_fake(self, microbatches, *, global_step, fit_fake: bool = True):
+        """Fit ``fake_score`` (FM, unless ``fit_fake=False``), then ``reward_fake`` (DiffusionNFT) and update EMA."""
         count = len(microbatches)
         if count <= 0:
             raise ValueError("joint-buffer fitting requires microbatches")
@@ -869,45 +943,46 @@ class RISEDMDTrainer(BaseTrainer):
 
         fake_grad_norms = []
         fake_records = []
-        if timer is not None:
-            timer.mark("fake_score_fit")
-        for inner_step in range(inner_steps):
-            self.optimizers["fake_score"].zero_grad()
-            for microbatch_index, entries in enumerate(microbatches):
-                x0, _states, _times, model_kwargs, _advantages = self._collate_entries(
-                    entries
-                )
-                for time_index in range(num_times):
-                    generator = self._field_generator(
-                        global_step=global_step,
-                        stage="fake_fit",
-                        inner_step=inner_step,
-                        microbatch_index=microbatch_index,
-                        time_index=time_index,
+        if fit_fake:
+            if timer is not None:
+                timer.mark("fake_score_fit")
+            for inner_step in range(inner_steps):
+                self.optimizers["fake_score"].zero_grad()
+                for microbatch_index, entries in enumerate(microbatches):
+                    x0, _states, _times, model_kwargs, _advantages = self._collate_entries(
+                        entries
                     )
-                    xt, sigma, _sigma_expanded, timestep, noise = self._sample_field_state(
-                        x0, generator=generator
-                    )
-                    sync = microbatch_index + 1 == count and time_index + 1 == num_times
-                    with self._sync_context(sync), create_autocast_context(self.accelerator):
-                        fake_prediction = self.forward(
-                            "fake_score",
-                            xt.to(self.dtype),
-                            timestep,
-                            requires_grad=True,
-                            **model_kwargs,
+                    for time_index in range(num_times):
+                        generator = self._field_generator(
+                            global_step=global_step,
+                            stage="fake_fit",
+                            inner_step=inner_step,
+                            microbatch_index=microbatch_index,
+                            time_index=time_index,
                         )
-                        fake_loss, fake_info = fake_score_loss(fake_prediction, x0, noise)
-                        self.accelerator.backward(fake_loss / backwards_per_step)
-                    fake_records.append(
-                        {
-                            "fake_score_loss": fake_loss.detach(),
-                            "fake_fit_sigma": sigma.detach().mean(),
-                            "fake_fit_timestep": timestep.detach().mean(),
-                            **fake_info,
-                        }
-                    )
-            fake_grad_norms.append(self._clip_and_step("fake_score", self.fake_params))
+                        xt, sigma, _sigma_expanded, timestep, noise = self._sample_field_state(
+                            x0, generator=generator
+                        )
+                        sync = microbatch_index + 1 == count and time_index + 1 == num_times
+                        with self._sync_context(sync), create_autocast_context(self.accelerator):
+                            fake_prediction = self.forward(
+                                "fake_score",
+                                xt.to(self.dtype),
+                                timestep,
+                                requires_grad=True,
+                                **model_kwargs,
+                            )
+                            fake_loss, fake_info = fake_score_loss(fake_prediction, x0, noise)
+                            self.accelerator.backward(fake_loss / backwards_per_step)
+                        fake_records.append(
+                            {
+                                "fake_score_loss": fake_loss.detach(),
+                                "fake_fit_sigma": sigma.detach().mean(),
+                                "fake_fit_timestep": timestep.detach().mean(),
+                                **fake_info,
+                            }
+                        )
+                fake_grad_norms.append(self._clip_and_step("fake_score", self.fake_params))
 
         if timer is not None:
             timer.mark("reward_score_fit_and_ema")
@@ -934,8 +1009,8 @@ class RISEDMDTrainer(BaseTrainer):
                     )
                     base_prediction = None
                     if self.nft_config.reference_weight:
-                        base_prediction = self.teacher(
-                            xt.to(self.dtype), timestep, **model_kwargs
+                        base_prediction = self._frozen_init_fake_score_forward(
+                            xt.to(self.dtype), timestep, model_kwargs
                         )
                     old_prediction = self._frozen_reward_fake_ema_forward(
                         xt.to(self.dtype), timestep, model_kwargs
@@ -992,13 +1067,19 @@ class RISEDMDTrainer(BaseTrainer):
         if timer is not None:
             timer.mark("field_metrics_and_cleanup")
         reward_grad_norm = sum(float(v) for v in reward_grad_norms) / len(reward_grad_norms)
-        fake_grad_norm = sum(float(v) for v in fake_grad_norms) / len(fake_grad_norms)
+        fake_grad_norm = (
+            sum(float(v) for v in fake_grad_norms) / len(fake_grad_norms)
+            if fake_grad_norms
+            else 0.0
+        )
 
         metrics = self._mean_scalars(fake_records)
         metrics.update(self._mean_scalars(reward_records))
         metrics["reward_fake_vs_v_old_mse_pre_nft"] = torch.stack(pre_nft_mse).mean()
-        metrics["fit_sigma"] = 0.5 * (
-            metrics["reward_fit_sigma"] + metrics["fake_fit_sigma"]
+        metrics["fit_sigma"] = (
+            0.5 * (metrics["reward_fit_sigma"] + metrics["fake_fit_sigma"])
+            if fit_fake
+            else metrics["reward_fit_sigma"]
         )
         raw_reward_optimizer = getattr(
             self.optimizers["reward_fake"], "optimizer", self.optimizers["reward_fake"]
@@ -1025,10 +1106,12 @@ class RISEDMDTrainer(BaseTrainer):
                 "reward_fake_learning_rate": float(raw_reward_optimizer.param_groups[0]["lr"]),
                 "fake_score_learning_rate": float(raw_fake_optimizer.param_groups[0]["lr"]),
                 "reward_fake_updates": float(inner_steps),
-                "fake_score_updates": float(inner_steps),
+                "fake_score_updates": float(inner_steps if fit_fake else 0),
                 "reward_fake_backwards": float(backwards_per_step * inner_steps),
-                "fake_score_backwards": float(backwards_per_step * inner_steps),
-                "fit_backwards": float(2 * backwards_per_step * inner_steps),
+                "fake_score_backwards": float(backwards_per_step * inner_steps if fit_fake else 0),
+                "fit_backwards": float(
+                    (2 if fit_fake else 1) * backwards_per_step * inner_steps
+                ),
                 "field_train_timesteps": float(num_times),
             }
         )
@@ -1172,9 +1255,224 @@ class RISEDMDTrainer(BaseTrainer):
         metrics["dmd_train_timesteps"] = float(num_times)
         return metrics
 
+    def _step_alternating_reward_dmd(self, groups, global_step, dmd_groups):
+        """1:3 alternating RISE-DMD outer step:
+        1 reward_fake update (DiffusionNFT + frozen_init_fake_score anchor) on the
+        full on-policy rollout buffer, followed by ``alternating_dmd_rounds`` (3)
+        fresh mixed-prompt online DMD rounds (each updating student & fake_score).
+        """
+        from rise_dmd.losses import should_update_student
+        from rise_dmd.pipeline.scheduler import set_scheduler_timesteps
+
+        expected = int(self.config.rise.buffer_groups)
+        if len(groups) != expected:
+            raise ValueError(f"RISE requires exactly {expected} groups per outer step")
+        rounds = int(self.config.rise.alternating_dmd_rounds)
+        ratio = int(self.config.train.student_update_ratio)
+        if rounds <= 0 or ratio <= 0 or rounds % ratio:
+            raise ValueError("alternating RISE requires positive alternating_dmd_rounds divisible by student_update_ratio")
+        if dmd_groups is None or len(dmd_groups) != rounds:
+            raise ValueError(f"alternating RISE requires {rounds} fresh mixed-prompt batches")
+        dmd_batch = (
+            int(getattr(self.config.rise, "alternating_dmd_batch_size_per_device", 0))
+            or int(self.config.rise.train_batch_size_per_device)
+        )
+        if any(len(prompts) != dmd_batch for prompts, _ in dmd_groups):
+            raise ValueError(f"each alternating DMD batch must contain {dmd_batch} prompts")
+        if int(self.algorithm_state["reward_optimizer_step"]) != int(global_step):
+            raise RuntimeError("reward counter must match completed alternating globals")
+
+        self.algorithm_state.update(
+            alternating_cycle_complete=False,
+            alternating_dmd_subround=0,
+            alternating_dmd_rounds_per_global=rounds,
+            alternating_student_update_ratio=ratio,
+        )
+        timer = (
+            BenchmarkPhases(self.device)
+            if getattr(self, "benchmark_phase_timing", False)
+            else None
+        )
+        self.benchmark_phase_timer = timer
+        if timer is not None:
+            timer.mark("rollout_generation")
+        self.runtime_phase = "alternating_reward_rollout"
+        self._collect_rollout_buffer(groups)
+        if timer is not None:
+            timer.mark("decode_and_reward_scoring")
+        self.runtime_phase = "alternating_reward_scoring"
+        local_reward_means = self._score_rollout_buffer()
+        reward_stats = self._finalize_buffer_advantages()
+        microbatches = self._make_microbatches(global_step)
+
+        # Pre-encode fresh DMD mixed prompts before optional text-encoder offload.
+        conditions = [self.encode_prompts(prompts) for prompts, _ in dmd_groups]
+        transfer_metrics = {}
+        offload_text = bool(getattr(self.config.rise, "text_encoder_offload", False))
+        if offload_text:
+            if timer is not None:
+                timer.mark("text_encoder_offload")
+            self.runtime_phase = "text_encoder_offload"
+            moved = self.move_text_encoders("cpu")
+            transfer_metrics.update(
+                {
+                    "text_encoder_offload_seconds": moved["seconds"],
+                    "text_encoder_allocated_before_offload": moved["allocated_before"],
+                    "text_encoder_allocated_after_offload": moved["allocated_after"],
+                }
+            )
+
+        self.runtime_phase = "alternating_reward_fit"
+        fit_metrics = self._fit_reward_and_fake(
+            microbatches, global_step=global_step, fit_fake=False
+        )
+        self.reward_buffer.clear()
+        del microbatches
+
+        if timer is not None:
+            timer.mark("alternating_dmd_rounds")
+        records = []
+        student_norms = []
+        fake_norms = []
+        for subround, kwargs in enumerate(conditions):
+            self.algorithm_state["alternating_dmd_subround"] = subround + 1
+            self.runtime_phase = f"alternating_dmd_{subround + 1}"
+            update_student = should_update_student(subround + 1, ratio)
+            self._zero_grad()
+            set_scheduler_timesteps(
+                self.pipeline.scheduler, int(self.config.sample.num_steps), self.device
+            )
+            times = self.pipeline.scheduler.timesteps.clone()
+            target = self.sample_target_index(len(times))
+            initial = self.prepare_latents(dmd_batch)
+            with create_autocast_context(self.accelerator):
+                rollout = self.student_rollout(initial, times, kwargs, target)
+                if update_student:
+                    xt, _sigma, expanded, timestep, _ = self._sample_field_state(
+                        rollout.x0.detach(),
+                        generator=self._field_generator(
+                            global_step=global_step,
+                            stage="student_reward",
+                            inner_step=subround,
+                        ),
+                    )
+                    fake_target = self._frozen_adapter_forward(
+                        "fake_score", xt.to(self.dtype), timestep, kwargs
+                    )
+                    teacher = self._frozen_reward_fake_ema_forward(
+                        xt.to(self.dtype), timestep, kwargs
+                    )
+            info = {}
+            loss = None
+            prediction = rollout.x0
+            if update_student:
+                with self._sync_context(True), create_autocast_context(self.accelerator):
+                    prediction = self.student_x0_forward(rollout, kwargs)
+                    loss, info = dmd_loss(
+                        student_x0=prediction,
+                        xt=xt,
+                        sigma=expanded,
+                        teacher_prediction=teacher,
+                        fake_prediction=fake_target,
+                        norm_clip_min=self.config.dmd.norm_clip_min,
+                    )
+                    loss = float(self.config.rise.reward_field_strength) * loss
+                    if not bool(torch.isfinite(loss)):
+                        raise FloatingPointError("nonfinite alternating student loss")
+                    self.accelerator.backward(loss)
+            _fake_xt, fake_sigma, _expanded, _time, fake_noise = self._sample_field_state(
+                rollout.x0.detach(),
+                generator=self._field_generator(
+                    global_step=global_step, stage="fake_fit", inner_step=subround
+                ),
+            )
+            fake = self.fake_score_update(
+                rollout.x0,
+                kwargs,
+                loss_scale=1.0,
+                sync=True,
+                sigma=fake_sigma,
+                noise=fake_noise,
+            )
+            if not bool(torch.isfinite(fake["loss"])):
+                raise FloatingPointError("nonfinite alternating fake loss")
+            if update_student:
+                student_norms.append(self._clip_and_step("student", self.student_params))
+            fake_norms.append(self._clip_and_step("fake_score", self.fake_params))
+            self.algorithm_state["alternating_completed_dmd_rounds"] += 1
+            records.append(
+                {
+                    "generator_loss": loss.detach() if loss is not None else None,
+                    "fake_score_loss": fake["loss"].detach(),
+                    "student_x0_mean": prediction.detach().float().mean(),
+                    "student_x0_var": prediction.detach().float().var(),
+                    **info,
+                }
+            )
+
+        self._update_student_ema(global_step)
+        if offload_text:
+            if timer is not None:
+                timer.mark("text_encoder_restore")
+            self.runtime_phase = "text_encoder_restore"
+            moved = self.move_text_encoders(self.device)
+            transfer_metrics.update(
+                {
+                    "text_encoder_restore_seconds": moved["seconds"],
+                    "text_encoder_allocated_after_restore": moved["allocated_after"],
+                    "text_encoder_gpu_restored": 1.0,
+                }
+            )
+        if timer is not None:
+            timer.finish()
+        self.algorithm_state["alternating_completed_globals"] += 1
+        self.algorithm_state["alternating_cycle_complete"] = True
+        self.algorithm_state["alternating_dmd_subround"] = 0
+        self.runtime_phase = "complete"
+
+        dmd_metrics = self._mean_scalars(records)
+        student_updates = float(len(student_norms))
+        return {
+            "phase": "alternating_reward_dmd_outer_step",
+            "buffer_groups": float(expected),
+            "buffer_local_samples": float(
+                expected * int(self.config.sample.per_device_batch_size)
+            ),
+            "reward": torch.stack(local_reward_means).mean().detach(),
+            **reward_stats,
+            **fit_metrics,
+            **dmd_metrics,
+            "student_grad_norm": (
+                sum(student_norms) / len(student_norms) if student_norms else 0.0
+            ),
+            "fake_score_grad_norm": sum(fake_norms) / len(fake_norms),
+            "student_updated": 1.0 if student_norms else 0.0,
+            "student_updates": student_updates,
+            "student_backwards": student_updates,
+            "fake_score_updates": float(rounds),
+            "fake_score_backwards": float(rounds),
+            "dmd_training_samples": float(
+                rounds * dmd_batch * int(self.accelerator.num_processes)
+            ),
+            "alternating_completed_globals": float(
+                self.algorithm_state["alternating_completed_globals"]
+            ),
+            "alternating_completed_dmd_rounds": float(
+                self.algorithm_state["alternating_completed_dmd_rounds"]
+            ),
+            **transfer_metrics,
+            **(
+                {"phase_seconds_" + k: v["seconds"] for k, v in timer.rows.items()}
+                if timer is not None
+                else {}
+            ),
+        }
+
     # -- complete outer step -------------------------------------------------
 
-    def step(self, groups, global_step):
+    def step(self, groups, global_step, *, dmd_groups=None):
+        if str(self.config.rise.mode) == "alternating_reward_dmd":
+            return self._step_alternating_reward_dmd(groups, global_step, dmd_groups)
         expected = int(self.config.rise.buffer_groups)
         if len(groups) != expected:
             raise ValueError(f"RISE requires exactly {expected} groups per outer step")

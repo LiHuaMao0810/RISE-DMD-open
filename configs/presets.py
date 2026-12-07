@@ -112,20 +112,22 @@ def get_config(name="sd35m_512"):
     config.dmd.sigma_max = 0.98
 
     config.rise = ml_collections.ConfigDict()
-    config.rise.mode = "joint_buffer_nft_dmd"
+    config.rise.mode = "alternating_reward_dmd"
+    config.rise.alternating_dmd_rounds = 3
+    config.rise.alternating_dmd_batch_size_per_device = 16
     config.rise.reward = "multi"
     config.rise.reward_weights = ml_collections.ConfigDict({}, type_safe=False)
     config.rise.reward_target = "shaped"
     config.rise.reward_fake_lr = 5e-5
     config.rise.reward_fake_rank = 32
     config.rise.reward_fake_alpha = 64
-    config.rise.reward_fake_adam_beta1 = -1.0
+    config.rise.reward_fake_adam_beta1 = 0.9
     config.rise.reward_fake_ema_decay_type = "type1"
     config.rise.beta = 1.0
-    config.rise.advantage_clip_max = 1.0
+    config.rise.advantage_clip_max = 3.0
     config.rise.advantage_normalization = "group_std"
     config.rise.reference_weight = 0.01
-    config.rise.reference = "frozen_base"
+    config.rise.reference = "frozen_init_fake_score"
     config.rise.reward_field_strength = 1.0
     config.rise.buffer_groups = 48
     config.rise.rollout_groups_per_batch = 1
