@@ -5,25 +5,31 @@
 <p>
   <strong>Yixiang Zhou</strong><sup>1</sup>,
   <strong>An Zhao</strong><sup>1</sup>,
-  <strong>Xuanyi Liu</strong><sup>2</sup>,
-  <strong>Zejian Li</strong><sup>1</sup>,
-  <strong>Yuxiang Xu</strong><sup>3</sup>,<br>
-  <strong>Qi Zhu</strong><sup>4</sup>,
-  <strong>Sida Peng</strong><sup>1</sup>,
+  <strong>Xuanyi Liu</strong><sup>3</sup>,
+  <strong>Zejian Li</strong><sup>1,*</sup>,
+  <strong>Yuxiang Xu</strong><sup>4</sup>,<br>
+  <strong>Qi Zhu</strong><sup>2</sup>,
+  <strong>Sida Peng</strong><sup>1,*</sup>,
   <strong>Lanyun Zhu</strong><sup>5</sup>,
-  <strong>Tianrun Chen</strong><sup>1</sup>,
-  <strong>Deyi Ji</strong><sup>4</sup>
+  <strong>Tianrun Chen</strong><sup>1,2</sup>,
+  <strong>Deyi Ji</strong><sup>2,&dagger;</sup>
 </p>
 
 <p>
   <sup>1</sup>Zhejiang University &nbsp;&middot;&nbsp;
-  <sup>2</sup>Peking University &nbsp;&middot;&nbsp;
-  <sup>3</sup>University of the Chinese Academy of Sciences<br>
-  <sup>4</sup>KOKONI 3D, Moxin Technology &nbsp;&middot;&nbsp;
+  <sup>2</sup>KOKONI 3D, Moxin Technology<br>
+  <sup>3</sup>Peking University &nbsp;&middot;&nbsp;
+  <sup>4</sup>University of the Chinese Academy of Sciences &nbsp;&middot;&nbsp;
   <sup>5</sup>Tongji University
 </p>
 
 <p>
+  <sup>*</sup>Corresponding Authors &nbsp;&middot;&nbsp;
+  <sup>&dagger;</sup>Project Lead
+</p>
+
+<p>
+  <a href="#citation"><img src="https://img.shields.io/badge/ICLR%202027-Accepted-2ea44f.svg" alt="ICLR 2027 Accepted"></a>
   <a href="https://arxiv.org/abs/2612.01483"><img src="https://img.shields.io/badge/arXiv-2612.01483-b31b1b.svg" alt="arXiv"></a>
   <a href="https://huggingface.co/papers/2612.01483"><img src="https://img.shields.io/badge/Hugging%20Face-Paper-ffd21e.svg?logo=huggingface&logoColor=black" alt="Hugging Face Paper"></a>
   <a href="https://huggingface.co/LiHuaMao-0810/RISE-DMD"><img src="https://img.shields.io/badge/Hugging%20Face-Checkpoints-ff9d00.svg?logo=huggingface&logoColor=black" alt="Hugging Face Checkpoints"></a>
@@ -54,6 +60,7 @@
 
 ## News
 
+- **[2026-12]** **ICLR 2027 Accepted & Pick-a-Pic Update:** RISE-DMD has been accepted to **ICLR 2027**! We updated the public SD3.5 Pick-a-Pic recipe (`configs/sd35/rise_pickapic.yaml`) and `sd35-rise-pickapic` verification results to **step 500** of the **1:3 alternating + `frozen_init_fake_score` (`v_init`)** recipe.
 - **[2026-12]** **v0.2.0 Release:** Upgraded all public RISE-DMD recipes to the **1:3 alternating online DMD** schedule (`alternating_reward_dmd`) with **mandatory `frozen_init_fake_score` (`v_init`) reference anchoring** (replacing the legacy `CFG=1` `frozen_base` reference), and released the official **`sd35-rise-ocr`** 4-NFE checkpoint on [Hugging Face Hub (`LiHuaMao-0810/RISE-DMD`)](https://huggingface.co/LiHuaMao-0810/RISE-DMD/tree/main/sd35-rise-ocr)!
 - **[2026-12]** Official SD3.5 Medium checkpoints (`sd35-dmd-4000-warmup` and `sd35-rise-pickapic`) are live on [Hugging Face Hub (`LiHuaMao-0810/RISE-DMD`)](https://huggingface.co/LiHuaMao-0810/RISE-DMD)!
 - **[2026-12]** Paper released on [arXiv (2612.01483)](https://arxiv.org/abs/2612.01483) and public training/evaluation code released in this repository.
@@ -125,11 +132,14 @@ All official checkpoints are hosted at **[`LiHuaMao-0810/RISE-DMD`](https://hugg
 | Checkpoint | Backbone | Resolution | Default NFE | Bundle Type | Download |
 | --- | --- | :---: | :---: | --- | :---: |
 | `sd35-dmd-4000-warmup` | SD3.5 Medium | 512px | 4 | Full warm-up (`student` + `fake_score` + `training.pt`) | [Hugging Face](https://huggingface.co/LiHuaMao-0810/RISE-DMD/tree/main/sd35-dmd-4000-warmup) |
-| `sd35-rise-pickapic` | SD3.5 Medium | 512px | 4 | Inference LoRA (`adapter_model.safetensors`, step 4300) | [Hugging Face](https://huggingface.co/LiHuaMao-0810/RISE-DMD/tree/main/sd35-rise-pickapic) |
+| `sd35-rise-pickapic` | SD3.5 Medium | 512px | 4 | Inference LoRA (`adapter_model.safetensors`, step 500, 1:3 + `v_init`) | [Hugging Face](https://huggingface.co/LiHuaMao-0810/RISE-DMD/tree/main/sd35-rise-pickapic) |
 | `sd35-rise-ocr` | SD3.5 Medium | 512px | 4 | Inference LoRA (`adapter_model.safetensors`, step 400, 1:3 + `v_init`) | [Hugging Face](https://huggingface.co/LiHuaMao-0810/RISE-DMD/tree/main/sd35-rise-ocr) |
 
 **Released Checkpoint Verification:**
-- `sd35-rise-pickapic` (Pick-a-Pic `test.txt`, all 2,048 prompts, 4-NFE, seed=42; step 4300 from `sd35-dmd-4000-warmup`) achieves **PickScore `22.9828`** (+1.236), **CLIPScore `0.29081`** (+0.0058), **HPSv2.1 `0.3454`** (+0.0306), **Aesthetic `6.6196`** (+0.629), **ImageReward `1.4859`** (+0.247), and **UnifiedReward `0.7306`** (+0.0428) over `sd35-dmd-4000-warmup` (`21.7467` / `0.28500` / `0.3148` / `5.9902` / `1.2393` / `0.6878`).
+- `sd35-rise-pickapic` (step 500 of the 1:3 alternating `frozen_init_fake_score` recipe, matching `configs/sd35/rise_pickapic.yaml`; exact-restore continuation `400 → 600` on 4&times; A800 with identical global batch sizes, 500 reward / 1,500 fake / 1,500 student updates; Pick-a-Pic `test.txt`, all 2,048 prompts, `seed=42`, `shift=3.0`):
+  - **4-NFE:** **PickScore `22.9265`** (+1.2559), **CLIPScore `0.29329`** (+0.01304), **HPSv2.1 `0.35231`** (+0.03189), **Aesthetic `6.5623`** (+0.4546), **ImageReward `1.5061`** (+0.2361), and **UnifiedReward `0.71948`** (+0.04308) over the A800 `dmd4000` warm-start checkpoint (`21.6706` / `0.28024` / `0.32041` / `6.1077` / `1.2700` / `0.67641`).
+  - **1-NFE:** **PickScore `21.2279`** (+0.8012), **CLIPScore `0.27615`** (+0.00462), **HPSv2.1 `0.27571`** (+0.02897), **Aesthetic `5.9189`** (+0.3322), **ImageReward `0.9988`** (+0.2822), and **UnifiedReward `0.55707`** (+0.04175) over the A800 `dmd4000` warm-start checkpoint (`20.4267` / `0.27152` / `0.24674` / `5.5867` / `0.7167` / `0.51531`).
+  - *Note:* Deltas above are computed strictly against the A800 `dmd4000` warm-start (`bea696b6965e`), which differs from the earlier Shanghai `sd35-dmd-4000-warmup` baseline (`32bdd410060c`).
 - `sd35-rise-ocr` (exported from step 400 of the 1:3 alternating `frozen_init_fake_score` OCR recipe `configs/sd35/rise_ocr.yaml`, initialized from `sd35-dmd-4000-warmup`, 400 reward / 1,200 fake / 1,200 student updates): on-policy 4-NFE OCR accuracy climbs from `0.376` to `0.935` with `HPSv2.1 = 0.309`, `PickScore/26 = 0.892`, and `CLIPScore = 0.319` (`generator_loss = 0.040`, zero contrast/whiteout drift).
 
 *For Sana 1.6B, full training recipes are provided below for self-training; the initial checkpoint release focuses on SD3.5 Medium.*
@@ -197,7 +207,7 @@ For a DMD warm-up student, pass `--checkpoint-method dmd`. Outputs are written s
 | SD3.5 Medium &middot; 512px | [dmd_warmup_4000.yaml](configs/sd35/dmd_warmup_4000.yaml) | [rise_pickapic.yaml](configs/sd35/rise_pickapic.yaml) | [rise_ocr.yaml](configs/sd35/rise_ocr.yaml) |
 | Sana 1.6B &middot; 1024px | [dmd_warmup_4000.yaml](configs/sana/dmd_warmup_4000.yaml) | [rise_pickapic.yaml](configs/sana/rise_pickapic.yaml) | Not provided |
 
-The public recipes use **4,000 DMD warm-up outer steps, TTUR=5, global batch size 128 (16 images/GPU on 8 GPUs), and `fake_score.adam_beta1=0.0`**: the fake field updates every step and the student every fifth step. RISE then initializes from that DMD checkpoint using the **1:3 alternating online DMD schedule (`rise.mode=alternating_reward_dmd`, `alternating_dmd_rounds=3`)** and **mandatory `rise.reference=frozen_init_fake_score`** (`v_init`, capturing the frozen initial clean-DMD `fake_score` snapshot at warm start with `reference_weight=0.01`, `student/fake adam_beta1=0.0`, `reward_fake adam_beta1=0.9`, and `type1` EMA). Each outer step performs 1 reward-field update on 48 prompt groups &times; 24 images (12 images/GPU per microbatch) followed by 3 fresh mixed-prompt online DMD rounds (16 images/GPU = 128 global batch), for **400 outer steps (400 reward / 1,200 fake / 1,200 student updates)**:
+The public recipes use **4,000 DMD warm-up outer steps, TTUR=5, global batch size 128 (16 images/GPU on 8 GPUs), and `fake_score.adam_beta1=0.0`**: the fake field updates every step and the student every fifth step. RISE then initializes from that DMD checkpoint using the **1:3 alternating online DMD schedule (`rise.mode=alternating_reward_dmd`, `alternating_dmd_rounds=3`)** and **mandatory `rise.reference=frozen_init_fake_score`** (`v_init`, capturing the frozen initial clean-DMD `fake_score` snapshot at warm start with `reference_weight=0.01`, `student/fake adam_beta1=0.0`, `reward_fake adam_beta1=0.9`, and `type1` EMA). Each outer step performs 1 reward-field update on 48 prompt groups &times; 24 images (12 images/GPU per microbatch) followed by 3 fresh mixed-prompt online DMD rounds (16 images/GPU = 128 global batch). `configs/sd35/rise_pickapic.yaml` runs for **500 outer steps (500 reward / 1,500 fake / 1,500 student updates)**; `configs/sd35/rise_ocr.yaml` and `configs/sana/rise_pickapic.yaml` run for **400 outer steps (400 reward / 1,200 fake / 1,200 student updates)**. For 4-GPU execution with identical global batch sizes, set `expected_world_size: 4`, `sample.per_device_batch_size: 6`, and `rise.alternating_dmd_batch_size_per_device: 32`:
 
 ```bash
 # Stage 1: DMD warm-up (8 GPUs)
@@ -218,11 +228,11 @@ See the [usage guide](docs/usage.md) for dataset preparation, reward assets, OCR
 If you find RISE-DMD useful in your research, please consider citing:
 
 ```bibtex
-@article{zhou2026risedmd,
+@inproceedings{zhou2027risedmd,
   title={RISE-DMD: Reward-Improved Self-Evolving Distribution Matching Distillation for Black-Box Reward Optimization},
   author={Zhou, Yixiang and Zhao, An and Liu, Xuanyi and Li, Zejian and Xu, Yuxiang and Zhu, Qi and Peng, Sida and Zhu, Lanyun and Chen, Tianrun and Ji, Deyi},
-  journal={arXiv preprint arXiv:2612.01483},
-  year={2026}
+  booktitle={International Conference on Learning Representations (ICLR)},
+  year={2027}
 }
 ```
 

@@ -38,6 +38,7 @@ def test_backbone_only_changes(recipe):
         assert sana.rise.reference == "frozen_init_fake_score"
         assert sana.initialize_from.endswith("/SANA_DMD4000")
         assert sana.rise.train_batch_size_per_device == 12
+        assert sd.train.run_step_origin == 0 and sd.train.max_steps == 500
         assert sana.train.run_step_origin == 0 and sana.train.max_steps == 400
         assert sd.rise.reward_fake_adam_beta1 == 0.9
         assert sd.rise.rollout_groups_per_batch == 8
@@ -70,6 +71,8 @@ def test_backbone_only_changes(recipe):
             "vae_decode_batch_size_per_device",
         ):
             fields["rise"].pop(key, None)
+        if recipe == "rise_pickapic":
+            fields["train"].pop("max_steps", None)
         return fields
 
     assert shared_settings(sd) == shared_settings(sana)
