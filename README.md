@@ -30,6 +30,7 @@
 
 <p>
   <a href="#citation"><img src="https://img.shields.io/badge/ICLR%202027-Accepted-2ea44f.svg" alt="ICLR 2027 Accepted"></a>
+  <a href="https://lihuamao0810.github.io/RISE-DMD-open/"><img src="https://img.shields.io/badge/Project%20Page-Live%20Demo-0f766e.svg" alt="Project Page"></a>
   <a href="https://arxiv.org/abs/2612.01483"><img src="https://img.shields.io/badge/arXiv-2612.01483-b31b1b.svg" alt="arXiv"></a>
   <a href="https://huggingface.co/papers/2612.01483"><img src="https://img.shields.io/badge/Hugging%20Face-Paper-ffd21e.svg?logo=huggingface&logoColor=black" alt="Hugging Face Paper"></a>
   <a href="https://huggingface.co/LiHuaMao-0810/RISE-DMD"><img src="https://img.shields.io/badge/Hugging%20Face-Checkpoints-ff9d00.svg?logo=huggingface&logoColor=black" alt="Hugging Face Checkpoints"></a>
@@ -37,6 +38,7 @@
 </p>
 
 <p>
+  <a href="https://lihuamao0810.github.io/RISE-DMD-open/">Project Page</a> &middot;
   <a href="#method">Method</a> &middot;
   <a href="#main-results">Results</a> &middot;
   <a href="#model-zoo">Model Zoo</a> &middot;
@@ -60,6 +62,7 @@
 
 ## News
 
+- **[2026-12]** **Project Page Live:** Interactive bilingual (`EN / 中文`) project page with before/after comparison sliders, full matched-input galleries, two-stage comparisons, and ICLR 2027 paper PDF is live at [lihuamao0810.github.io/RISE-DMD-open](https://lihuamao0810.github.io/RISE-DMD-open/)!
 - **[2026-12]** **ICLR 2027 Accepted & Pick-a-Pic Update:** RISE-DMD has been accepted to **ICLR 2027**! We updated the public SD3.5 Pick-a-Pic recipe (`configs/sd35/rise_pickapic.yaml`) and `sd35-rise-pickapic` verification results to **step 500** of the **1:3 alternating + `frozen_init_fake_score` (`v_init`)** recipe.
 - **[2026-12]** **v0.2.0 Release:** Upgraded all public RISE-DMD recipes to the **1:3 alternating online DMD** schedule (`alternating_reward_dmd`) with **mandatory `frozen_init_fake_score` (`v_init`) reference anchoring** (replacing the legacy `CFG=1` `frozen_base` reference), and released the official **`sd35-rise-ocr`** 4-NFE checkpoint on [Hugging Face Hub (`LiHuaMao-0810/RISE-DMD`)](https://huggingface.co/LiHuaMao-0810/RISE-DMD/tree/main/sd35-rise-ocr)!
 - **[2026-12]** Official SD3.5 Medium checkpoints (`sd35-dmd-4000-warmup` and `sd35-rise-pickapic`) are live on [Hugging Face Hub (`LiHuaMao-0810/RISE-DMD`)](https://huggingface.co/LiHuaMao-0810/RISE-DMD)!
@@ -229,7 +232,7 @@ If you find RISE-DMD useful in your research, please consider citing:
 
 ```bibtex
 @inproceedings{zhou2027risedmd,
-  title={RISE-DMD: Reward-Improved Self-Evolving Distribution Matching Distillation for Black-Box Reward Optimization},
+  title={{RISE-DMD}: Reward-Improved Self-Evolving Distribution Matching Distillation for Black-Box Reward Optimization},
   author={Zhou, Yixiang and Zhao, An and Liu, Xuanyi and Li, Zejian and Xu, Yuxiang and Zhu, Qi and Peng, Sida and Zhu, Lanyun and Chen, Tianrun and Ji, Deyi},
   booktitle={International Conference on Learning Representations (ICLR)},
   year={2027}
