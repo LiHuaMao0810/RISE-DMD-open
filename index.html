@@ -1,0 +1,1142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RISE-DMD (ICLR 2027) — Reward-Improved Self-Evolving Distribution Matching Distillation</title>
+  <meta name="description" content="RISE-DMD optimizes deterministic 4-NFE flow-matching generators directly against arbitrary black-box scalar rewards by learning an on-policy Reward Score velocity field and projecting via DMD. Accepted to ICLR 2027." />
+  <meta property="og:title" content="RISE-DMD (ICLR 2027)" />
+  <meta property="og:description" content="Reward-Improved Self-Evolving Distribution Matching Distillation for Black-Box Reward Optimization." />
+  <meta property="og:type" content="website" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f172a'/%3E%3Ctext x='32' y='44' text-anchor='middle' font-family='-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif' font-size='38' font-weight='800' fill='%23ffffff'%3ER%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css?v=20261220c" />
+</head>
+<body id="top">
+  <div class="scroll-progress" id="scrollProgress" aria-hidden="true"></div>
+
+  <!-- Minimal Sticky Navigation -->
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="#top">
+        <span class="brand-mark" aria-hidden="true">R</span>
+        <span>RISE-DMD</span>
+        <span class="brand-venue">ICLR 2027</span>
+      </a>
+      <div class="topbar-right">
+        <nav class="nav-links" aria-label="Primary">
+          <a href="#abstract" data-i18n="nav.method">Method</a>
+          <a href="#gallery" data-i18n="nav.gallery">Gallery</a>
+          <a href="#results" data-i18n="nav.results">Results</a>
+          <a href="#models" data-i18n="nav.models">Model Zoo</a>
+          <a href="#citation" data-i18n="nav.bibtex">BibTeX</a>
+        </nav>
+        <div class="lang-switch" role="group" aria-label="Language switch">
+          <button type="button" class="lang-btn is-active" data-lang-btn="en">EN</button>
+          <button type="button" class="lang-btn" data-lang-btn="zh">中文</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container">
+        <div class="hero-header">
+          <div class="venue-pill">
+            <span class="venue-dot" aria-hidden="true"></span>
+            <span data-i18n="hero.venue">ICLR 2027 &middot; Accepted</span>
+          </div>
+          <h1 class="hero-title">RISE-DMD</h1>
+          <p class="hero-subtitle" data-i18n="hero.subtitle">
+            Reward-Improved Self-Evolving Distribution Matching Distillation for Black-Box Reward Optimization
+          </p>
+
+          <!-- Authors & Clickable/Hoverable Affiliations (verbatim from iclr2027_conference.tex) -->
+          <div class="authors-block">
+            <div class="authors-list" aria-label="Authors">
+              <span class="author-item" data-affs="1">Yixiang Zhou<sup>1</sup></span>
+              <span class="author-item" data-affs="1">An Zhao<sup>1</sup></span>
+              <span class="author-item" data-affs="3">Xuanyi Liu<sup>3</sup></span>
+              <span class="author-item" data-affs="1">Zejian Li<sup>1,*</sup></span>
+              <span class="author-item" data-affs="4">Yuxiang Xu<sup>4</sup></span>
+              <span class="author-item" data-affs="2">Qi Zhu<sup>2</sup></span>
+              <span class="author-item" data-affs="1">Sida Peng<sup>1,*</sup></span>
+              <span class="author-item" data-affs="5">Lanyun Zhu<sup>5</sup></span>
+              <span class="author-item" data-affs="1,2">Tianrun Chen<sup>1,2</sup></span>
+              <span class="author-item" data-affs="2">Deyi Ji<sup>2,&dagger;</sup></span>
+            </div>
+            <div class="affiliations-list" role="group" aria-label="Filter authors by affiliation">
+              <button type="button" class="affiliation-btn" data-aff="1"><sup>1</sup>Zhejiang University</button>
+              <button type="button" class="affiliation-btn" data-aff="2"><sup>2</sup>KOKONI 3D, Moxin Technology</button>
+              <button type="button" class="affiliation-btn" data-aff="3"><sup>3</sup>Peking University</button>
+              <button type="button" class="affiliation-btn" data-aff="4"><sup>4</sup>University of the Chinese Academy of Sciences</button>
+              <button type="button" class="affiliation-btn" data-aff="5"><sup>5</sup>Tongji University</button>
+            </div>
+            <div class="author-notes" data-i18n-html="hero.authorNotes">
+              <sup>*</sup>Corresponding Authors &nbsp;&middot;&nbsp; <sup>&dagger;</sup>Project Lead
+            </div>
+          </div>
+
+          <!-- Action Pills -->
+          <div class="cta-row">
+            <a class="btn btn-primary" href="assets/RISE_DMD_ICLR2027.pdf" target="_blank" rel="noopener">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+              <span data-i18n="cta.pdf">Paper PDF</span>
+            </a>
+            <a class="btn" href="https://arxiv.org/abs/2612.01483" target="_blank" rel="noopener">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+              arXiv
+            </a>
+            <a class="btn" href="https://github.com/LiHuaMao0810/RISE-DMD-open" target="_blank" rel="noopener">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 0.5C5.65 0.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.55 0-.27-.01-1.17-.02-2.12-3.2.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.09-.12-.29-.52-1.46.11-3.04 0 0 .97-.31 3.17 1.18a10.96 10.96 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.58.23 2.75.11 3.04.74.8 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.25 5.68.41.36.78 1.06.78 2.13 0 1.54-.01 2.78-.01 3.16 0 .31.21.67.8.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>
+              GitHub
+            </a>
+            <a class="btn btn-accent" href="https://huggingface.co/LiHuaMao-0810/RISE-DMD" target="_blank" rel="noopener">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+              Hugging Face
+            </a>
+            <a class="btn" href="#citation">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z"/><path d="M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1z"/></svg>
+              <span data-i18n="cta.bibtex">BibTeX</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- Interactive Hero Before/After Comparison Slider -->
+        <div class="compare-card" aria-label="Interactive before and after comparison">
+          <div class="compare-toolbar">
+            <div class="compare-toolbar-left">
+              <span class="toolbar-label" data-i18n="slider.compare">Compare</span>
+              <div class="segmented" role="group" aria-label="Choose comparison baseline">
+                <button type="button" class="is-active" data-compare-mode="dmd" data-i18n="slider.dmd">Clean DMD (4 steps)</button>
+                <button type="button" data-compare-mode="teacher" data-i18n="slider.teacher">Teacher (28 steps)</button>
+              </div>
+            </div>
+            <div class="drag-hint">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+              <span data-i18n-html="slider.dragHint">Drag to compare with <strong>RISE-DMD (4 steps)</strong></span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+            </div>
+          </div>
+
+          <div class="compare-body">
+            <div class="compare-stage-wrap">
+              <div
+                class="compare-slider"
+                id="heroSlider"
+                role="slider"
+                tabindex="0"
+                aria-label="Comparison divider position"
+                aria-valuemin="2"
+                aria-valuemax="98"
+                aria-valuenow="50"
+              >
+                <img class="compare-img" id="sliderBefore" src="assets/tiles/girl_shepherd_dmd.webp" alt="Baseline comparison image" draggable="false" />
+                <div class="compare-after-layer">
+                  <img class="compare-img" id="sliderAfter" src="assets/tiles/girl_shepherd_rise.webp" alt="RISE-DMD output image" draggable="false" />
+                </div>
+                <div class="compare-divider" aria-hidden="true"></div>
+                <div class="compare-handle" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 3 12 9 6"/><polyline points="15 6 21 12 15 18"/></svg>
+                </div>
+                <span class="compare-badge compare-badge-left" id="badgeBefore">Clean DMD (4 steps)</span>
+                <span class="compare-badge compare-badge-right" data-i18n="slider.rise">RISE-DMD (4 steps)</span>
+              </div>
+            </div>
+
+            <div class="compare-info">
+              <div>
+                <div class="scene-meta-row">
+                  <span class="domain-chip pick" id="sceneDomain">Pick-a-Pic</span>
+                </div>
+                <h2 class="scene-title" id="sceneTitle">Girl &amp; Shepherd Adventurer</h2>
+                <div class="scene-target" id="sceneTargetWrap" hidden>
+                  <span data-i18n="slider.targetLabel">Target text:</span>
+                  <strong id="sceneTarget"></strong>
+                </div>
+                <p class="scene-prompt" id="scenePrompt"></p>
+              </div>
+
+              <div>
+                <div class="preset-group">
+                  <div class="preset-section-label" data-i18n="slider.pickGroup">Pick-a-Pic</div>
+                  <div class="preset-chips" id="pickPresetChips"></div>
+                </div>
+                <div class="preset-group">
+                  <div class="preset-section-label" data-i18n="slider.ocrGroup">Black-Box OCR</div>
+                  <div class="preset-chips" id="ocrPresetChips"></div>
+                </div>
+              </div>
+
+              <div class="compare-quick-thumbs">
+                <div class="thumb-strip" aria-label="All three matched outputs">
+                  <button type="button" class="mini-card" title="Open Teacher tile fullscreen">
+                    <img id="miniTeacher" src="assets/tiles/girl_shepherd_teacher.webp" alt="Teacher (28 steps)" />
+                    <span data-i18n="slider.miniTeacher">Teacher &middot; 28 steps</span>
+                  </button>
+                  <button type="button" class="mini-card" title="Open Clean DMD tile fullscreen">
+                    <img id="miniDmd" src="assets/tiles/girl_shepherd_dmd.webp" alt="Clean DMD (4 steps)" />
+                    <span data-i18n="slider.miniDmd">DMD &middot; 4 steps</span>
+                  </button>
+                  <button type="button" class="mini-card is-rise" title="Open RISE-DMD tile fullscreen">
+                    <img id="miniRise" src="assets/tiles/girl_shepherd_rise.webp" alt="RISE-DMD (4 steps)" />
+                    <span data-i18n="slider.miniRise">RISE-DMD &middot; 4 steps</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Key Highlights Strip -->
+    <section class="highlights" aria-label="Key results summary">
+      <div class="container">
+        <div class="highlights-grid">
+          <div class="highlight-card ink">
+            <div class="highlight-kicker" data-i18n="hl.speedKicker">Sampling Speed</div>
+            <div class="highlight-value" data-i18n="hl.speedValue">4 steps</div>
+            <div class="highlight-sub" data-i18n="hl.speedSub">7&times; fewer steps / 14&times; fewer NFEs</div>
+          </div>
+          <div class="highlight-card blue">
+            <div class="highlight-kicker" data-i18n="hl.pickKicker">Pick-a-Pic (step 500)</div>
+            <div class="highlight-value">Pick +1.26 / CLIP +0.0130</div>
+            <div class="highlight-sub" data-i18n="hl.pickSub">4-NFE gain over DMD-4000</div>
+          </div>
+          <div class="highlight-card">
+            <div class="highlight-kicker" data-i18n="hl.qualKicker">Quality &amp; Held-Out</div>
+            <div class="highlight-value">HPS +0.0319 / IR +0.236</div>
+            <div class="highlight-sub" data-i18n="hl.qualSub">ImageReward held out from training</div>
+          </div>
+          <div class="highlight-card">
+            <div class="highlight-kicker" data-i18n="hl.ocrKicker">Held-Out OCR</div>
+            <div class="highlight-value">37.2% &rarr; 93.2%</div>
+            <div class="highlight-sub" data-i18n="hl.ocrSub">+56.0 pts on 192 prompts</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Abstract & Method Overview -->
+    <section class="section" id="abstract">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-eyebrow" data-i18n="abs.eyebrow">Abstract &amp; Method</span>
+          <h2 class="section-title" data-i18n="abs.title">Learning a Reward-Improved Target Field for DMD</h2>
+          <p class="section-desc" data-i18n-html="abs.desc">
+            RISE-DMD learns an on-policy <strong>Reward Score</strong> velocity field from scalar black-box rewards and projects the 4-NFE student toward it via DMD.
+          </p>
+        </div>
+
+        <article class="abstract-box">
+          <p data-i18n-html="abs.body">
+            <strong>Abstract.</strong>
+            Distribution Matching Distillation (DMD) can distill a multi-step diffusion model into a deterministic few-step generator, but introducing black-box rewards into DMD poses a key challenge: black-box rewards provide only scalar evaluations of final samples and do not directly specify the target distribution or marginal velocity field required by DMD. We propose RISE-DMD (Reward-Improved Self-Evolving Distribution Matching Distillation) and introduce Reward Score to learn a reward-improved marginal velocity field. Reward Score is trained on on-policy samples generated by the current student and their reward feedback, after which DMD uses the learned field to update the few-step student. The updated student then generates data for the next training round, allowing the target distribution to evolve together with the student distribution. Theoretically, we characterize the population-optimal Reward Score field and the corresponding reward-tilted target distributions at each diffusion time, and provide a regularized reward-optimization interpretation under a fixed-reference constraint. In the main SD3.5 Medium experiment, RISE-DMD achieves the highest mean on five of the six preference and quality metrics, including all three metrics not used for training. Results on Sana 1.6B, DrawBench, and OCR further demonstrate the method's applicability across model backbones and prompt distributions, as well as its ability to optimize non-differentiable task rewards using only scalar feedback.
+          </p>
+        </article>
+
+        <!-- Interactive Method Figure Viewer -->
+        <div class="method-viewer">
+          <div class="viewer-bar">
+            <div class="tab-row" role="tablist" aria-label="Method diagrams">
+              <button type="button" class="tab-btn is-active" role="tab" data-method-tab="algorithm" data-i18n="method.tabAlgo">Training Round</button>
+              <button type="button" class="tab-btn" role="tab" data-method-tab="special" data-i18n="method.tabSpecial">Why Reward Score Works</button>
+              <button type="button" class="tab-btn" role="tab" data-method-tab="twostage" data-i18n="method.tabTwoStage">vs. Teacher RL &rarr; Distill</button>
+            </div>
+            <button type="button" class="zoom-hint-btn" id="methodZoomBtn">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+              <span data-i18n="method.zoom">Zoom</span>
+            </button>
+          </div>
+
+          <div class="method-panel is-active" data-method-panel="algorithm">
+            <div
+              class="figure-frame"
+              data-lightbox
+              data-lb-group="method"
+              data-lb-src="assets/figures/algorithm.png"
+              data-lb-caption="Figure 2: One RISE-DMD training round. On-policy rollouts update Fake Score and Reward Score (with EMA), which drive the student DMD update."
+            >
+              <img src="assets/figures/algorithm.png" alt="One RISE-DMD training round diagram" loading="lazy" />
+            </div>
+            <p class="figure-caption" data-i18n-html="method.capAlgo">
+              <strong>One RISE-DMD training round.</strong> On-policy 4-step rollouts train <em>Fake Score</em> and <em>Reward Score</em>; the updated Reward Score EMA and Fake Score then drive the student DMD update.
+            </p>
+          </div>
+
+          <div class="method-panel" data-method-panel="special">
+            <div
+              class="figure-frame"
+              data-lightbox
+              data-lb-group="method"
+              data-lb-src="assets/figures/special_case.png"
+              data-lb-caption="Figure 1: When the student already matches the reference distribution, vanilla DMD vanishes—but Reward Score still shifts the target toward higher reward."
+            >
+              <img src="assets/figures/special_case.png" alt="Matched-distribution special case motivation figure" loading="lazy" />
+            </div>
+            <p class="figure-caption" data-i18n-html="method.capSpecial">
+              <strong>Matched-distribution special case.</strong> When the student matches the teacher distribution, vanilla DMD yields zero gradient—yet Reward Score still drives the student toward higher-reward regions.
+            </p>
+          </div>
+
+          <div class="method-panel" data-method-panel="twostage">
+            <div class="method-twostage">
+              <div class="table-scroll">
+                <table class="academic">
+                  <thead>
+                    <tr>
+                      <th>Method</th>
+                      <th>PickScore &uarr;</th>
+                      <th>CLIPScore &uarr;</th>
+                      <th>HPSv2.1 &uarr;</th>
+                      <th>Aesthetic &uarr;</th>
+                      <th>ImageReward &uarr;</th>
+                      <th>UnifiedReward &uarr;</th>
+                      <th>GPU-h</th>
+                      <th>Rollouts</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>
+                        NFT teacher
+                        <span class="cell-sub">190 upd &middot; 25-step DPM2, CFG 7</span>
+                      </td>
+                      <td>21.970<span class="std">&plusmn;0.002</span></td>
+                      <td>0.30476<span class="std">&plusmn;0.00038</span></td>
+                      <td>0.3238<span class="std">&plusmn;0.0001</span></td>
+                      <td>5.971<span class="std">&plusmn;0.006</span></td>
+                      <td>1.491<span class="std">&plusmn;0.000</span></td>
+                      <td>0.6856<span class="std">&plusmn;0.0008</span></td>
+                      <td>212.0</td>
+                      <td>
+                        218,880
+                        <span class="cell-sub">25 NFE/img</span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>
+                        NFT &rarr; DMD
+                        <span class="cell-sub">+4k steps &middot; 4-step Euler, CFG 1</span>
+                      </td>
+                      <td>21.935<span class="std">&plusmn;0.009</span></td>
+                      <td><span class="best">0.30776</span><span class="std">&plusmn;0.00029</span></td>
+                      <td>0.3346<span class="std">&plusmn;0.0002</span></td>
+                      <td>5.777<span class="std">&plusmn;0.004</span></td>
+                      <td>1.459<span class="std">&plusmn;0.003</span></td>
+                      <td>0.6905<span class="std">&plusmn;0.0011</span></td>
+                      <td>212.0+17.7</td>
+                      <td>
+                        +384k
+                        <span class="cell-sub">DMD steps</span>
+                      </td>
+                    </tr>
+                    <tr class="row-rise">
+                      <td>
+                        RISE-DMD
+                        <span class="cell-sub">900 upd &middot; 4-step Euler, CFG 1</span>
+                      </td>
+                      <td><span class="best">22.984</span><span class="std">&plusmn;0.011</span></td>
+                      <td>0.29208<span class="std">&plusmn;0.00032</span></td>
+                      <td><span class="best">0.3532</span><span class="std">&plusmn;0.0002</span></td>
+                      <td><span class="best">6.522</span><span class="std">&plusmn;0.004</span></td>
+                      <td><span class="best">1.519</span><span class="std">&plusmn;0.004</span></td>
+                      <td><span class="best">0.7247</span><span class="std">&plusmn;0.0011</span></td>
+                      <td>212.6</td>
+                      <td>
+                        1,036,800
+                        <span class="cell-sub">4 NFE/img</span>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="table-reasons">
+                <div class="table-reason">
+                  <strong data-i18n="twostage.r1Title">1. Direct Optimization</strong>
+                  <span data-i18n-html="twostage.r1Body">Some teacher gains drop during 4-step distillation (Pick, Aesthetic, ImageReward). RISE-DMD optimizes the deployed 4-step student directly and leads on 5 of 6 metrics (NFT &rarr; DMD leads on CLIPScore).</span>
+                </div>
+                <div class="table-reason">
+                  <strong data-i18n="twostage.r2Title">2. Forward RL &amp; Cheaper Rollouts</strong>
+                  <span data-i18n-html="twostage.r2Body">Unlike reverse-process RL (Flow-GRPO, DDPO) that needs transition likelihoods, forward-process RL only re-noises clean <em>x</em><sub>0</sub>&mdash;so the 4-step student acts as an on-policy sampler. At ~212 GPU-h, RISE-DMD learns from <b>1,036,800</b> rollouts vs. <b>218,880</b> (502s &rarr; 106s/update, 4.7&times;).</span>
+                </div>
+                <div class="table-reason">
+                  <strong data-i18n="twostage.r3Title">3. Target, Not a 25-Step Sampler</strong>
+                  <span data-i18n-html="twostage.r3Body">In DiffusionNFT, field errors accumulate across 25 solver steps. RISE-DMD queries Reward Score at random times as a DMD target, averaging estimates across updates&mdash;<b>2 supervision times/sample</b> suffice (vs. 24).</span>
+                </div>
+              </div>
+              <div class="table-note" data-i18n-html="twostage.note">
+                GPU-hours summed over 8&times;A100 on Pick-a-Pic (2,048 prompts, 3 generation seeds). RISE-DMD covers 900 joint updates after DMD warm-up; NFT &rarr; DMD adds 17.7 GPU-h for 4,000-step distillation. Bold marks the higher 4-step mean.
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Qualitative Comparison Gallery -->
+    <section class="section alt" id="gallery">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-eyebrow" data-i18n="gal.eyebrow">Qualitative Results</span>
+          <h2 class="section-title" data-i18n="gal.title">Matched-Input Comparison Gallery</h2>
+          <p class="section-desc" data-i18n="gal.desc">
+            Identical prompt, seed, and initial noise across Teacher (28 steps), Clean DMD (4 steps), and RISE-DMD (4 steps).
+          </p>
+        </div>
+
+        <div class="gallery-controls">
+          <div class="tab-row" role="tablist" aria-label="Filter qualitative plates">
+            <button type="button" class="tab-btn tab-btn-outline is-active" data-gallery-filter="pick" data-i18n="gal.tabPick">Pick-a-Pic Aesthetics</button>
+            <button type="button" class="tab-btn tab-btn-outline" data-gallery-filter="ocr" data-i18n="gal.tabOcr">Black-Box OCR</button>
+          </div>
+          <span class="gallery-count" id="galleryCount">3 plates &middot; click to zoom</span>
+        </div>
+
+        <div class="gallery-grid">
+          <!-- Pick Set 1 -->
+          <article class="plate-card" data-category="pick">
+            <div class="plate-head">
+              <h3 data-i18n="gal.p1Title">Pick-a-Pic &middot; Held-Out Set 1</h3>
+            </div>
+            <div
+              class="plate-img-wrap"
+              data-lightbox
+              data-lb-group="gallery"
+              data-lb-src="assets/plates/paper_pick_set1.webp"
+              data-lb-caption="Pick-a-Pic Set 1: Girl &amp; Shepherd, Golden Acorn, Castle Balcony Sorcerer, Gentleman Frog."
+            >
+              <img src="assets/plates/paper_pick_set1.webp" alt="Matched 4-column Pick-a-Pic comparison set 1" loading="lazy" />
+            </div>
+            <div class="plate-foot">
+              <p data-i18n="gal.p1Foot">Girl &amp; Shepherd, Golden Acorn, Sorcerer Balcony, and Gentleman Frog.</p>
+            </div>
+          </article>
+
+          <!-- Pick Set 2 -->
+          <article class="plate-card" data-category="pick">
+            <div class="plate-head">
+              <h3 data-i18n="gal.p2Title">Pick-a-Pic &middot; Held-Out Set 2</h3>
+            </div>
+            <div
+              class="plate-img-wrap"
+              data-lightbox
+              data-lb-group="gallery"
+              data-lb-src="assets/plates/paper_pick_set2.webp"
+              data-lb-caption="Pick-a-Pic Set 2: Wooden car, Dog in space, Futuristic moon base, School girl &amp; steampunk robot."
+            >
+              <img src="assets/plates/paper_pick_set2.webp" alt="Matched 4-column Pick-a-Pic comparison set 2" loading="lazy" />
+            </div>
+            <div class="plate-foot">
+              <p data-i18n="gal.p2Foot">Wooden car, Dog in space, Futuristic moon base, and Steampunk robot.</p>
+            </div>
+          </article>
+
+          <!-- Pick Set 3 -->
+          <article class="plate-card" data-category="pick">
+            <div class="plate-head">
+              <h3 data-i18n="gal.p3Title">Pick-a-Pic &middot; Preview Set 3</h3>
+            </div>
+            <div
+              class="plate-img-wrap"
+              data-lightbox
+              data-lb-group="gallery"
+              data-lb-src="assets/plates/paper_pick_set3.webp"
+              data-lb-caption="Pick-a-Pic Preview Set 3: Vintage wool coat portrait, Cyberpunk Tokyo alley, Alpine lake sunrise, Red panda."
+            >
+              <img src="assets/plates/paper_pick_set3.webp" alt="Matched 4-column Pick-a-Pic preview set 3" loading="lazy" />
+            </div>
+            <div class="plate-foot">
+              <p data-i18n="gal.p3Foot">Vintage portrait, Cyberpunk Tokyo alley, Alpine sunrise, and Red panda.</p>
+            </div>
+          </article>
+
+          <!-- OCR Set 1 -->
+          <article class="plate-card" data-category="ocr" hidden>
+            <div class="plate-head">
+              <h3 data-i18n="gal.o1Title">Black-Box OCR &middot; Set 1</h3>
+            </div>
+            <div
+              class="plate-img-wrap"
+              data-lightbox
+              data-lb-group="gallery"
+              data-lb-src="assets/plates/paper_ocr_set1.webp"
+              data-lb-caption="Black-Box OCR Set 1: Try Our New Burger, Tomatoes Ahead, Empty Inside, Unlock Secrets."
+            >
+              <img src="assets/plates/paper_ocr_set1.webp" alt="Matched 4-column Black-Box OCR comparison set 1" loading="lazy" />
+            </div>
+            <div class="plate-foot">
+              <p><em>&ldquo;Try Our New Burger&rdquo;</em>, <em>&ldquo;Tomatoes Ahead&rdquo;</em>, <em>&ldquo;Empty Inside&rdquo;</em>, <em>&ldquo;Unlock Secrets&rdquo;</em></p>
+            </div>
+          </article>
+
+          <!-- OCR Set 2 -->
+          <article class="plate-card" data-category="ocr" hidden>
+            <div class="plate-head">
+              <h3 data-i18n="gal.o2Title">Black-Box OCR &middot; Set 2</h3>
+            </div>
+            <div
+              class="plate-img-wrap"
+              data-lightbox
+              data-lb-group="gallery"
+              data-lb-src="assets/plates/paper_ocr_set2.webp"
+              data-lb-caption="Black-Box OCR Set 2: Help Stranded, Hot Fresh Delivery, Dr Smith Genetics Lab, Remember To Smile."
+            >
+              <img src="assets/plates/paper_ocr_set2.webp" alt="Matched 4-column Black-Box OCR comparison set 2" loading="lazy" />
+            </div>
+            <div class="plate-foot">
+              <p><em>&ldquo;Help Stranded&rdquo;</em>, <em>&ldquo;Hot Fresh Delivery&rdquo;</em>, <em>&ldquo;Dr Smith Genetics Lab&rdquo;</em>, <em>&ldquo;Remember To Smile&rdquo;</em></p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Quantitative Results & Ablations -->
+    <section class="section" id="results">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-eyebrow" data-i18n="res.eyebrow">Quantitative Evaluation</span>
+          <h2 class="section-title" data-i18n="res.title">Results &amp; Ablation Studies</h2>
+          <p class="section-desc" data-i18n="res.desc">
+            Released checkpoint verification and verbatim ICLR 2027 paper tables are presented in separate tabs below.
+          </p>
+        </div>
+
+        <div class="results-tabs tab-row" role="tablist" aria-label="Results sections">
+          <button type="button" class="tab-btn tab-btn-outline is-active" role="tab" data-result-tab="released" data-i18n="res.tabReleased">Latest Released Checkpoint (step 500)</button>
+          <button type="button" class="tab-btn tab-btn-outline" role="tab" data-result-tab="paper" data-i18n="res.tabPaper">Paper Main Results</button>
+          <button type="button" class="tab-btn tab-btn-outline" role="tab" data-result-tab="ablations" data-i18n="res.tabAblations">Diagnostics &amp; Ablations</button>
+        </div>
+
+        <!-- Tab 1: Latest Released Checkpoint (step 500) -->
+        <div class="results-panel is-active" data-result-panel="released">
+          <div class="table-card">
+            <div class="table-card-head">
+              <h3 data-i18n-html="res.relHead">Released <code>sd35-rise-pickapic</code> &middot; Pick2048 4-NFE Verification</h3>
+            </div>
+            <div class="table-scroll">
+              <table class="academic">
+                <thead>
+                  <tr>
+                    <th>Setting / Checkpoint</th>
+                    <th>PickScore &uarr;</th>
+                    <th>CLIPScore &uarr;</th>
+                    <th>HPSv2.1 &uarr;</th>
+                    <th>Aesthetic &uarr;</th>
+                    <th>ImageReward &uarr;</th>
+                    <th>UnifiedReward &uarr;</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>A800 <code>dmd4000</code> (4-NFE)</td>
+                    <td>21.6706</td>
+                    <td>0.28024</td>
+                    <td>0.32041</td>
+                    <td>6.1077</td>
+                    <td>1.2700</td>
+                    <td>0.67641</td>
+                  </tr>
+                  <tr class="row-rise">
+                    <td>RISE-DMD step 500 (4-NFE)</td>
+                    <td>22.9265</td>
+                    <td>0.29329</td>
+                    <td>0.35231</td>
+                    <td>6.5623</td>
+                    <td>1.5061</td>
+                    <td>0.71948</td>
+                  </tr>
+                  <tr class="row-delta">
+                    <td>&Delta; (4-NFE vs A800 <code>dmd4000</code>)</td>
+                    <td>+1.2559</td>
+                    <td>+0.01304</td>
+                    <td>+0.03189</td>
+                    <td>+0.4546</td>
+                    <td>+0.2361</td>
+                    <td>+0.04308</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="table-note" data-i18n-html="res.relNote">
+              Evaluated on Pick-a-Pic <code>test.txt</code> (2,048 prompts, 4-NFE, seed 42) against the A800 Clean DMD-4000 baseline.
+            </div>
+          </div>
+
+          <div class="callout-row">
+            <div data-i18n-html="res.ocrCallout">
+              <strong>Released <code>sd35-rise-ocr</code> (step 400):</strong>
+              On-policy 4-NFE OCR climbs from <strong>0.376</strong> to <strong>0.935</strong> (held-out 192 prompts: <strong>37.2% &rarr; 93.2%</strong>).
+            </div>
+            <a class="hf-link" href="https://huggingface.co/LiHuaMao-0810/RISE-DMD/tree/main/sd35-rise-ocr" target="_blank" rel="noopener" data-i18n="res.getCkpt">Get Checkpoint &rarr;</a>
+          </div>
+        </div>
+
+        <!-- Tab 2: Paper Main Results (verbatim from iclr2027_conference.tex) -->
+        <div class="results-panel" data-result-panel="paper">
+          <div class="table-card">
+            <div class="table-card-head">
+              <h3 data-i18n="res.t1Head">Table 1 &middot; SD3.5 Medium on Pick-a-Pic (4-NFE, 3 seeds)</h3>
+              <span data-i18n-html="res.legend"><strong>Bold</strong> = 1st &middot; <u>Underline</u> = 2nd</span>
+            </div>
+            <div class="table-scroll">
+              <table class="academic">
+                <thead>
+                  <tr>
+                    <th>Method</th>
+                    <th>PickScore &uarr;</th>
+                    <th>CLIPScore &uarr;</th>
+                    <th>HPSv2.1 &uarr;</th>
+                    <th>Aesthetic &uarr;</th>
+                    <th>ImageReward &uarr;</th>
+                    <th>UnifiedReward &uarr;</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>DMD</td>
+                    <td>21.930<span class="std">&plusmn;0.008</span></td>
+                    <td>0.28322<span class="std">&plusmn;0.00048</span></td>
+                    <td>0.3230<span class="std">&plusmn;0.0003</span></td>
+                    <td>6.091<span class="std">&plusmn;0.003</span></td>
+                    <td>1.305<span class="std">&plusmn;0.007</span></td>
+                    <td>0.6901<span class="std">&plusmn;0.0017</span></td>
+                  </tr>
+                  <tr>
+                    <td>DMD2</td>
+                    <td>21.970<span class="std">&plusmn;0.010</span></td>
+                    <td>0.28542<span class="std">&plusmn;0.00007</span></td>
+                    <td>0.3262<span class="std">&plusmn;0.0002</span></td>
+                    <td>6.154<span class="std">&plusmn;0.002</span></td>
+                    <td>1.315<span class="std">&plusmn;0.003</span></td>
+                    <td>0.6918<span class="std">&plusmn;0.0012</span></td>
+                  </tr>
+                  <tr>
+                    <td>DMDR</td>
+                    <td><span class="second">22.818</span><span class="std">&plusmn;0.002</span></td>
+                    <td><span class="best">0.29210</span><span class="std">&plusmn;0.00019</span></td>
+                    <td><span class="second">0.3516</span><span class="std">&plusmn;0.0002</span></td>
+                    <td>6.362<span class="std">&plusmn;0.002</span></td>
+                    <td><span class="second">1.458</span><span class="std">&plusmn;0.006</span></td>
+                    <td><span class="second">0.7199</span><span class="std">&plusmn;0.0015</span></td>
+                  </tr>
+                  <tr>
+                    <td>RT-DM</td>
+                    <td>21.781<span class="std">&plusmn;0.006</span></td>
+                    <td>0.28418<span class="std">&plusmn;0.00025</span></td>
+                    <td>0.3175<span class="std">&plusmn;0.0003</span></td>
+                    <td>5.986<span class="std">&plusmn;0.007</span></td>
+                    <td>1.281<span class="std">&plusmn;0.002</span></td>
+                    <td>0.6845<span class="std">&plusmn;0.0008</span></td>
+                  </tr>
+                  <tr>
+                    <td>TDM-R1</td>
+                    <td>22.401<span class="std">&plusmn;0.003</span></td>
+                    <td>0.28695<span class="std">&plusmn;0.00031</span></td>
+                    <td>0.3383<span class="std">&plusmn;0.0002</span></td>
+                    <td><span class="second">6.422</span><span class="std">&plusmn;0.004</span></td>
+                    <td>1.443<span class="std">&plusmn;0.003</span></td>
+                    <td>0.6894<span class="std">&plusmn;0.0013</span></td>
+                  </tr>
+                  <tr class="row-rise">
+                    <td>RISE-DMD (ours)</td>
+                    <td><span class="best">22.984</span><span class="std">&plusmn;0.011</span></td>
+                    <td><span class="second">0.29208</span><span class="std">&plusmn;0.00032</span></td>
+                    <td><span class="best">0.3532</span><span class="std">&plusmn;0.0002</span></td>
+                    <td><span class="best">6.522</span><span class="std">&plusmn;0.004</span></td>
+                    <td><span class="best">1.519</span><span class="std">&plusmn;0.004</span></td>
+                    <td><span class="best">0.7247</span><span class="std">&plusmn;0.0011</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="table-note" data-i18n="res.t1Note">
+              RISE-DMD ranks 1st on five of six metrics, including all three held-out metrics (Aesthetic, ImageReward, UnifiedReward).
+            </div>
+          </div>
+
+          <div class="table-card">
+            <div class="table-card-head">
+              <h3 data-i18n="res.ocrHead">Black-Box OCR Endpoint (4-NFE, 400 updates)</h3>
+            </div>
+            <div class="table-scroll">
+              <table class="academic">
+                <thead>
+                  <tr>
+                    <th>Method</th>
+                    <th>OCR &uarr;</th>
+                    <th>PickScore &uarr;</th>
+                    <th>HPSv2.1 &uarr;</th>
+                    <th>Aesthetic &uarr;</th>
+                    <th>ImageReward &uarr;</th>
+                    <th>UnifiedReward &uarr;</th>
+                    <th>LPIPS</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>DMD (4000)</td>
+                    <td>0.425<span class="std">&plusmn;0.009</span></td>
+                    <td>21.861<span class="std">&plusmn;0.005</span></td>
+                    <td>0.3202<span class="std">&plusmn;0.0002</span></td>
+                    <td>6.059<span class="std">&plusmn;0.006</span></td>
+                    <td>1.285<span class="std">&plusmn;0.009</span></td>
+                    <td>0.6890<span class="std">&plusmn;0.0012</span></td>
+                    <td>0.5984</td>
+                  </tr>
+                  <tr>
+                    <td>RT-DM</td>
+                    <td>0.681<span class="std">&plusmn;0.016</span></td>
+                    <td>21.851<span class="std">&plusmn;0.008</span></td>
+                    <td>0.3221<span class="std">&plusmn;0.0004</span></td>
+                    <td>6.046<span class="std">&plusmn;0.003</span></td>
+                    <td>1.344<span class="std">&plusmn;0.009</span></td>
+                    <td>0.6947<span class="std">&plusmn;0.0010</span></td>
+                    <td>0.5602</td>
+                  </tr>
+                  <tr>
+                    <td>TDM-R1</td>
+                    <td><span class="best">0.946</span><span class="std">&plusmn;0.004</span></td>
+                    <td>20.976<span class="std">&plusmn;0.003</span></td>
+                    <td>0.2922<span class="std">&plusmn;0.0001</span></td>
+                    <td>6.098<span class="std">&plusmn;0.002</span></td>
+                    <td>1.151<span class="std">&plusmn;0.003</span></td>
+                    <td>0.6323<span class="std">&plusmn;0.0007</span></td>
+                    <td>0.5389</td>
+                  </tr>
+                  <tr class="row-rise">
+                    <td>RISE-DMD (ours)</td>
+                    <td>0.925<span class="std">&plusmn;0.001</span></td>
+                    <td>21.863<span class="std">&plusmn;0.010</span></td>
+                    <td>0.3164<span class="std">&plusmn;0.0002</span></td>
+                    <td>6.272<span class="std">&plusmn;0.004</span></td>
+                    <td>1.311<span class="std">&plusmn;0.005</span></td>
+                    <td>0.6806<span class="std">&plusmn;0.0011</span></td>
+                    <td>0.5892</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="table-note" data-i18n="res.ocrNote">
+              RISE-DMD raises OCR from 0.425 to 0.925 while preserving image quality and diversity (LPIPS 0.5892).
+            </div>
+          </div>
+
+          <div class="table-card">
+            <div class="table-card-head">
+              <h3 data-i18n="res.dbHead">DrawBench Generalization (4-NFE, 3 seeds)</h3>
+            </div>
+            <div class="table-scroll">
+              <table class="academic">
+                <thead>
+                  <tr>
+                    <th>Method</th>
+                    <th>PickScore &uarr;</th>
+                    <th>CLIPScore &uarr;</th>
+                    <th>HPSv2.1 &uarr;</th>
+                    <th>Aesthetic &uarr;</th>
+                    <th>ImageReward &uarr;</th>
+                    <th>UnifiedReward &uarr;</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>DMD</td>
+                    <td>22.5770<span class="std">&plusmn;0.0004</span></td>
+                    <td>0.28298<span class="std">&plusmn;0.00005</span></td>
+                    <td>0.3096<span class="std">&plusmn;0.0001</span></td>
+                    <td>5.543<span class="std">&plusmn;0.005</span></td>
+                    <td>1.178<span class="std">&plusmn;0.013</span></td>
+                    <td>0.6375<span class="std">&plusmn;0.0018</span></td>
+                  </tr>
+                  <tr>
+                    <td>DMD2</td>
+                    <td>22.5941<span class="std">&plusmn;0.0257</span></td>
+                    <td>0.28466<span class="std">&plusmn;0.00021</span></td>
+                    <td>0.3118<span class="std">&plusmn;0.0003</span></td>
+                    <td>5.600<span class="std">&plusmn;0.005</span></td>
+                    <td>1.171<span class="std">&plusmn;0.005</span></td>
+                    <td>0.6421<span class="std">&plusmn;0.0021</span></td>
+                  </tr>
+                  <tr>
+                    <td>DMDR</td>
+                    <td><span class="second">23.1658</span><span class="std">&plusmn;0.0271</span></td>
+                    <td>0.28645<span class="std">&plusmn;0.00036</span></td>
+                    <td><span class="second">0.3299</span><span class="std">&plusmn;0.0007</span></td>
+                    <td>5.812<span class="std">&plusmn;0.006</span></td>
+                    <td>1.281<span class="std">&plusmn;0.010</span></td>
+                    <td><span class="second">0.6589</span><span class="std">&plusmn;0.0071</span></td>
+                  </tr>
+                  <tr>
+                    <td>RT-DM</td>
+                    <td>22.5406<span class="std">&plusmn;0.0094</span></td>
+                    <td>0.28570<span class="std">&plusmn;0.00013</span></td>
+                    <td>0.3059<span class="std">&plusmn;0.0004</span></td>
+                    <td>5.480<span class="std">&plusmn;0.008</span></td>
+                    <td>1.189<span class="std">&plusmn;0.006</span></td>
+                    <td>0.6347<span class="std">&plusmn;0.0036</span></td>
+                  </tr>
+                  <tr>
+                    <td>TDM-R1</td>
+                    <td>22.9781<span class="std">&plusmn;0.0072</span></td>
+                    <td><span class="best">0.28833</span><span class="std">&plusmn;0.00026</span></td>
+                    <td>0.3234<span class="std">&plusmn;0.0004</span></td>
+                    <td><span class="second">5.926</span><span class="std">&plusmn;0.004</span></td>
+                    <td><span class="second">1.374</span><span class="std">&plusmn;0.011</span></td>
+                    <td>0.6552<span class="std">&plusmn;0.0011</span></td>
+                  </tr>
+                  <tr class="row-rise">
+                    <td>RISE-DMD (ours)</td>
+                    <td><span class="best">23.4767</span><span class="std">&plusmn;0.0058</span></td>
+                    <td><span class="second">0.28679</span><span class="std">&plusmn;0.00031</span></td>
+                    <td><span class="best">0.3311</span><span class="std">&plusmn;0.0001</span></td>
+                    <td><span class="best">5.966</span><span class="std">&plusmn;0.016</span></td>
+                    <td><span class="best">1.375</span><span class="std">&plusmn;0.006</span></td>
+                    <td><span class="best">0.6757</span><span class="std">&plusmn;0.0021</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="table-card">
+            <div class="table-card-head">
+              <h3 data-i18n="res.sanaHead">Sana 1.6B (1024px) &amp; Two-Stage Comparison</h3>
+            </div>
+            <div class="table-scroll">
+              <table class="academic">
+                <thead>
+                  <tr>
+                    <th>Method</th>
+                    <th>PickScore &uarr;</th>
+                    <th>CLIPScore &uarr;</th>
+                    <th>HPSv2.1 &uarr;</th>
+                    <th>Aesthetic &uarr;</th>
+                    <th>ImageReward &uarr;</th>
+                    <th>UnifiedReward &uarr;</th>
+                    <th>GPU-h</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Sana 1.6B &middot; DMD</td>
+                    <td>21.624</td>
+                    <td><span class="second">0.279</span></td>
+                    <td>0.314</td>
+                    <td><span class="second">6.331</span></td>
+                    <td>1.216</td>
+                    <td>0.688</td>
+                    <td>&mdash;</td>
+                  </tr>
+                  <tr>
+                    <td>Sana 1.6B &middot; RT-DM</td>
+                    <td><span class="second">21.649</span></td>
+                    <td><span class="best">0.280</span></td>
+                    <td><span class="second">0.316</span></td>
+                    <td>6.319</td>
+                    <td><span class="second">1.244</span></td>
+                    <td><span class="second">0.691</span></td>
+                    <td>&mdash;</td>
+                  </tr>
+                  <tr class="row-rise">
+                    <td>Sana 1.6B &middot; RISE-DMD</td>
+                    <td><span class="best">22.244</span></td>
+                    <td>0.275</td>
+                    <td><span class="best">0.331</span></td>
+                    <td><span class="best">6.576</span></td>
+                    <td><span class="best">1.269</span></td>
+                    <td><span class="best">0.699</span></td>
+                    <td>&mdash;</td>
+                  </tr>
+                  <tr class="row-sep">
+                    <td>SD3.5 &middot; NFT teacher</td>
+                    <td>21.970<span class="std">&plusmn;0.002</span></td>
+                    <td>0.30476<span class="std">&plusmn;0.00038</span></td>
+                    <td>0.3238<span class="std">&plusmn;0.0001</span></td>
+                    <td>5.971<span class="std">&plusmn;0.006</span></td>
+                    <td>1.491<span class="std">&plusmn;0.000</span></td>
+                    <td>0.6856<span class="std">&plusmn;0.0008</span></td>
+                    <td>212.0</td>
+                  </tr>
+                  <tr>
+                    <td>SD3.5 &middot; NFT &rarr; DMD</td>
+                    <td>21.935<span class="std">&plusmn;0.009</span></td>
+                    <td><span class="best">0.30776</span><span class="std">&plusmn;0.00029</span></td>
+                    <td>0.3346<span class="std">&plusmn;0.0002</span></td>
+                    <td>5.777<span class="std">&plusmn;0.004</span></td>
+                    <td>1.459<span class="std">&plusmn;0.003</span></td>
+                    <td>0.6905<span class="std">&plusmn;0.0011</span></td>
+                    <td>212.0+17.7</td>
+                  </tr>
+                  <tr class="row-rise">
+                    <td>SD3.5 &middot; RISE-DMD</td>
+                    <td><span class="best">22.984</span><span class="std">&plusmn;0.011</span></td>
+                    <td>0.29208<span class="std">&plusmn;0.00032</span></td>
+                    <td><span class="best">0.3532</span><span class="std">&plusmn;0.0002</span></td>
+                    <td><span class="best">6.522</span><span class="std">&plusmn;0.004</span></td>
+                    <td><span class="best">1.519</span><span class="std">&plusmn;0.004</span></td>
+                    <td><span class="best">0.7247</span><span class="std">&plusmn;0.0011</span></td>
+                    <td>212.6</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="table-note" data-i18n="res.sanaNote">
+              GPU-hours summed over 8&times;A100. All numbers match the ICLR 2027 paper verbatim.
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 3: Diagnostics & Ablations -->
+        <div class="results-panel" data-result-panel="ablations">
+          <div class="ablations-grid">
+            <article class="ablation-card">
+              <div
+                class="ablation-card-img"
+                data-lightbox
+                data-lb-group="ablations"
+                data-lb-src="assets/figures/ocr_blackbox_reward.png"
+                data-lb-caption="Online OCR reward under Type-1 vs Type-2 EMA schedules."
+              >
+                <img src="assets/figures/ocr_blackbox_reward.png" alt="Online OCR reward under Type-1 vs Type-2 EMA schedules" loading="lazy" />
+              </div>
+              <div class="ablation-card-body">
+                <h4 data-i18n="abl.c1Title">OCR EMA Schedule</h4>
+                <p data-i18n="abl.c1Body">Type-1 climbs faster before degrading; Type-2 remains stable over long training.</p>
+              </div>
+            </article>
+
+            <article class="ablation-card">
+              <div
+                class="ablation-card-img"
+                data-lightbox
+                data-lb-group="ablations"
+                data-lb-src="assets/figures/reward_field_ablation.png"
+                data-lb-caption="Reward-field objective ablation over 200 updates."
+              >
+                <img src="assets/figures/reward_field_ablation.png" alt="Reward-field learning objective ablation comparing DiffusionNFT vs weighted FM" loading="lazy" />
+              </div>
+              <div class="ablation-card-body">
+                <h4 data-i18n="abl.c2Title">Reward-Field Objective</h4>
+                <p data-i18n-html="abl.c2Body">Weighted FM degrades (~1.43 &rarr; 0.82), while RISE-DMD climbs to 1.511.</p>
+              </div>
+            </article>
+
+            <article class="ablation-card">
+              <div
+                class="ablation-card-img"
+                data-lightbox
+                data-lb-group="ablations"
+                data-lb-src="assets/figures/old_field_source_ablation.png"
+                data-lb-caption="Previous-field source ablation over 200 updates."
+              >
+                <img src="assets/figures/old_field_source_ablation.png" alt="Old-field source ablation over 200 updates" loading="lazy" />
+              </div>
+              <div class="ablation-card-body">
+                <h4 data-i18n-html="abl.c3Title">Previous-Field Source (<em>v<sub>old</sub></em>)</h4>
+                <p data-i18n-html="abl.c3Body">Using Reward Score EMA as <em>v<sub>old</sub></em> achieves higher online reward.</p>
+              </div>
+            </article>
+          </div>
+
+          <div class="table-card">
+            <div class="table-card-head">
+              <h3 data-i18n="abl.tHead">Reward Normalization &amp; Clipping Ablation</h3>
+            </div>
+            <div class="table-scroll">
+              <table class="academic">
+                <thead>
+                  <tr>
+                    <th>Configuration</th>
+                    <th>PickScore &uarr;</th>
+                    <th>CLIPScore &uarr;</th>
+                    <th>HPSv2.1 &uarr;</th>
+                    <th>Aesthetic &uarr;</th>
+                    <th>ImageReward &uarr;</th>
+                    <th>UnifiedReward &uarr;</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Global std, clip = 0.5</td>
+                    <td><span class="best">23.000</span></td>
+                    <td><span class="best">0.293</span></td>
+                    <td><span class="second">0.342</span></td>
+                    <td><span class="best">6.522</span></td>
+                    <td><span class="second">1.485</span></td>
+                    <td><span class="second">0.724</span></td>
+                  </tr>
+                  <tr>
+                    <td>Global std, clip = 1.0</td>
+                    <td>22.624</td>
+                    <td><span class="best">0.293</span></td>
+                    <td>0.327</td>
+                    <td>6.382</td>
+                    <td>1.437</td>
+                    <td>0.706</td>
+                  </tr>
+                  <tr class="row-rise">
+                    <td>Group std, clip = 1.0</td>
+                    <td><span class="second">22.990</span></td>
+                    <td><span class="second">0.292</span></td>
+                    <td><span class="best">0.353</span></td>
+                    <td><span class="second">6.521</span></td>
+                    <td><span class="best">1.519</span></td>
+                    <td><span class="best">0.727</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Model Zoo & Quickstart -->
+    <section class="section alt" id="models">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-eyebrow" data-i18n="zoo.eyebrow">Release &amp; Code</span>
+          <h2 class="section-title" data-i18n="zoo.title">Model Zoo &amp; Quick Start</h2>
+          <p class="section-desc" data-i18n-html="zoo.desc">
+            Official SD3.5 Medium checkpoints are available on <a href="https://huggingface.co/LiHuaMao-0810/RISE-DMD" target="_blank" rel="noopener">Hugging Face</a> for zero-config 4-NFE inference.
+          </p>
+        </div>
+
+        <div class="table-card">
+          <div class="table-card-head">
+            <h3 data-i18n="zoo.tHead">Official Hugging Face Checkpoints</h3>
+          </div>
+          <div class="table-scroll">
+            <table class="academic zoo-table">
+              <thead>
+                <tr>
+                  <th>Checkpoint</th>
+                  <th>Backbone</th>
+                  <th>Resolution</th>
+                  <th>Default NFE</th>
+                  <th class="zoo-bundle-head">Bundle Type</th>
+                  <th>Download</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><span class="zoo-name">sd35-dmd-4000-warmup</span></td>
+                  <td>SD3.5 Medium</td>
+                  <td>512px</td>
+                  <td>4</td>
+                  <td class="zoo-bundle">Full warm-up (<code>student</code> + <code>fake_score</code> + <code>training.pt</code>)</td>
+                  <td><a class="hf-link" href="https://huggingface.co/LiHuaMao-0810/RISE-DMD/tree/main/sd35-dmd-4000-warmup" target="_blank" rel="noopener">Hugging Face</a></td>
+                </tr>
+                <tr class="row-rise">
+                  <td><span class="zoo-name">sd35-rise-pickapic</span></td>
+                  <td>SD3.5 Medium</td>
+                  <td>512px</td>
+                  <td>4</td>
+                  <td class="zoo-bundle">Inference LoRA (<code>step 500</code>, 1:3 + <code>v_init</code>)</td>
+                  <td><a class="hf-link" href="https://huggingface.co/LiHuaMao-0810/RISE-DMD/tree/main/sd35-rise-pickapic" target="_blank" rel="noopener">Hugging Face</a></td>
+                </tr>
+                <tr class="row-rise">
+                  <td><span class="zoo-name">sd35-rise-ocr</span></td>
+                  <td>SD3.5 Medium</td>
+                  <td>512px</td>
+                  <td>4</td>
+                  <td class="zoo-bundle">Inference LoRA (<code>step 400</code>, 1:3 + <code>v_init</code>)</td>
+                  <td><a class="hf-link" href="https://huggingface.co/LiHuaMao-0810/RISE-DMD/tree/main/sd35-rise-ocr" target="_blank" rel="noopener">Hugging Face</a></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="code-card">
+          <div class="code-card-head">
+            <span class="code-lang" data-i18n="zoo.codeLang">bash &middot; Zero-Config Inference (1 GPU)</span>
+            <button type="button" class="copy-btn" data-copy-target="quickstartCode" data-copy-label="copy">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              Copy
+            </button>
+          </div>
+          <pre><code id="quickstartCode"># Load Pick-a-Pic or OCR adapter directly from Hugging Face Hub:
+python scripts/sample.py \
+  --checkpoint LiHuaMao-0810/RISE-DMD --subfolder sd35-rise-pickapic \
+  --prompt "A cinematic photo of a red sports car driving along a misty coastal highway at sunset" \
+  --seed 42 --nfe 4 --output-dir ./outputs/demo
+
+python scripts/sample.py \
+  --checkpoint LiHuaMao-0810/RISE-DMD --subfolder sd35-rise-ocr \
+  --prompt 'A sleek glass medicine bottle with a crisp white label reading "TAKE WITH FOOD"' \
+  --seed 42 --nfe 4 --output-dir ./outputs/demo-ocr</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- Citation -->
+    <section class="section" id="citation">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-eyebrow" data-i18n="bib.eyebrow">Citation</span>
+          <h2 class="section-title" data-i18n="bib.title">BibTeX</h2>
+        </div>
+
+        <div class="code-card code-card-light">
+          <div class="code-card-head">
+            <span class="code-lang">bibtex</span>
+            <button type="button" class="copy-btn" data-copy-target="bibtexCode" data-copy-label="copyBib">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              Copy BibTeX
+            </button>
+          </div>
+          <pre><code id="bibtexCode">@inproceedings{zhou2027risedmd,
+  title={{RISE-DMD}: Reward-Improved Self-Evolving Distribution Matching Distillation for Black-Box Reward Optimization},
+  author={Zhou, Yixiang and Zhao, An and Liu, Xuanyi and Li, Zejian and Xu, Yuxiang and Zhu, Qi and Peng, Sida and Zhu, Lanyun and Chen, Tianrun and Ji, Deyi},
+  booktitle={International Conference on Learning Representations (ICLR)},
+  year={2027}
+}</code></pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Minimal Footer -->
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div>RISE-DMD (ICLR 2027) &middot; Apache-2.0</div>
+      <div class="footer-links">
+        <a href="assets/RISE_DMD_ICLR2027.pdf" target="_blank" rel="noopener" data-i18n="cta.pdf">Paper PDF</a>
+        <a href="https://arxiv.org/abs/2612.01483" target="_blank" rel="noopener">arXiv</a>
+        <a href="https://github.com/LiHuaMao0810/RISE-DMD-open" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://huggingface.co/LiHuaMao-0810/RISE-DMD" target="_blank" rel="noopener">Hugging Face</a>
+        <a href="#top" data-i18n="footer.top">Back to top &uarr;</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Fullscreen Lightbox Modal -->
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Full-resolution figure viewer">
+    <div class="lightbox-toolbar">
+      <span class="lightbox-counter" id="lightboxCounter">1 / 1</span>
+      <button type="button" class="lightbox-close" id="lightboxClose" aria-label="Close viewer">
+        <span data-i18n="lb.close">Close (Esc)</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <button type="button" class="lightbox-nav prev" id="lightboxPrev" aria-label="Previous image">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+    </button>
+    <div class="lightbox-stage">
+      <img id="lightboxImg" src="" alt="" />
+    </div>
+    <button type="button" class="lightbox-nav next" id="lightboxNext" aria-label="Next image">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+    </button>
+    <div class="lightbox-caption" id="lightboxCaption"></div>
+  </div>
+
+  <script src="app.js?v=20261220c"></script>
+</body>
+</html>
