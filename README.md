@@ -62,7 +62,7 @@
 
 ## News
 
-- **[2026-12]** **Project Page Live:** Interactive bilingual (`EN / 中文`) project page with before/after comparison sliders, full matched-input galleries, two-stage comparisons, and ICLR 2027 paper PDF is live at [lihuamao0810.github.io/RISE-DMD-open](https://lihuamao0810.github.io/RISE-DMD-open/)!
+- **[2026-12]** **Project Page Live:** Interactive project page with before/after comparison sliders, matched-input galleries, and two-stage comparisons is live at [lihuamao0810.github.io/RISE-DMD-open](https://lihuamao0810.github.io/RISE-DMD-open/)!
 - **[2026-12]** **ICLR 2027 Accepted & Pick-a-Pic Update:** RISE-DMD has been accepted to **ICLR 2027**! We updated the public SD3.5 Pick-a-Pic recipe (`configs/sd35/rise_pickapic.yaml`) and `sd35-rise-pickapic` verification results to **step 500** of the **1:3 alternating + `frozen_init_fake_score` (`v_init`)** recipe.
 - **[2026-12]** **v0.2.0 Release:** Upgraded all public RISE-DMD recipes to the **1:3 alternating online DMD** schedule (`alternating_reward_dmd`) with **mandatory `frozen_init_fake_score` (`v_init`) reference anchoring** (replacing the legacy `CFG=1` `frozen_base` reference), and released the official **`sd35-rise-ocr`** 4-NFE checkpoint on [Hugging Face Hub (`LiHuaMao-0810/RISE-DMD`)](https://huggingface.co/LiHuaMao-0810/RISE-DMD/tree/main/sd35-rise-ocr)!
 - **[2026-12]** Official SD3.5 Medium checkpoints (`sd35-dmd-4000-warmup` and `sd35-rise-pickapic`) are live on [Hugging Face Hub (`LiHuaMao-0810/RISE-DMD`)](https://huggingface.co/LiHuaMao-0810/RISE-DMD)!
